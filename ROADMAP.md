@@ -14,11 +14,11 @@ Editable request tabs, lazy local Monaco editing, environment substitution, diag
 ## 4 — Organization (completed)
 Persist owner-scoped collections, folders, requests, and environments as an encrypted, revisioned PostgreSQL workspace. Support explicit saves, moves, deletion confirmations, bounded redacted history, and selectable Postman v2 / OpenAPI 3 JSON import/export. Imports do not execute requests or fetch remote references.
 
-## 5 — MCP (current)
+## 5 — MCP (completed)
 Use the official MCP C# SDK for Streamable HTTP. Save encrypted owner server configurations, discover capabilities, tools and schemas, explicitly confirm every tool call, read discovered resources and prompts only on request, and retain bounded redacted protocol history. Use the same guarded outbound connection policy as REST. No automatic execution, remote callback handling, or external resource fetches.
 
-## 6 — Distribution
-Cross-platform Compose verification, release automation and versioned Docker Hub images. Publish only after review and security/testing milestones.
+## 6 — Distribution (current)
+Image-only Compose installation, versioned Linux amd64/arm64 Docker Hub release automation, and a clean-install CI test of the production image including owner, database and key persistence after container recreation. Publish only after review, successful tests and maintainer authorization.
 
 ## 7 — GraphQL workspace (post-MVP)
 Add a GraphQL query and mutation editor with variables, schema introspection, and response inspection. Reuse the secure REST transport policy, authentication, timeouts and response bounds where appropriate. This is planned after MVP distribution; no GraphQL functionality is included in the current release.

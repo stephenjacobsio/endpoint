@@ -1,3 +1,4 @@
+import { version } from '../package.json'
 import { useCallback,useEffect,useRef,useState } from 'react'
 import { ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Play, Save, Settings2, Sun, Unplug, X, Zap } from 'lucide-react'
 import type { Health, Method, Theme, Workspace } from './types/workspace'
@@ -268,7 +269,7 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
       </main>}
       <McpWorkspace demoMode={demoMode} visible={workspace==='mcp'} showSidebar={sidebar} showProtocol={side==='history'} networkReady={!demoMode&&healthy} theme={theme} onDirtyChange={setMcpDirty}/>
     </div>
-    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v0.5.0</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>Milestone 5 • MCP</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
+    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v{version}</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>REST + MCP</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
     {organizationAction&&<OrganizationDialog action={organizationAction} document={data} onCancel={()=>setOrganizationAction(null)} onConfirm={confirmOrganization}/>}
     {exchange&&<ExchangeDialog document={data} demoMode={demoMode} onClose={()=>setExchange(false)} onImport={value=>organization.setDocument(value)}/>}
     {runner&&<RequestRunner request={runner.request} enabled={canExecute} onClose={()=>setRunner(null)} onResponse={onRunnerResponse}/>}

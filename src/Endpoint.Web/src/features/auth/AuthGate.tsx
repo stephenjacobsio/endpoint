@@ -1,3 +1,4 @@
+import { version } from '../../../package.json'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, Braces, Eye, EyeOff, Globe2, LockKeyhole, Server, ShieldCheck, Zap } from 'lucide-react'
@@ -165,7 +166,7 @@ export function AuthGate() {
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password or public registration.' : 'Authentication is managed by your local server.'}</p>
         </>}
       </div>
-      <div className="auth-footer"><span className="status-dot violet"/> Endpoint v0.5.0 <span>Self-hosted • Private by design</span></div>
+      <div className="auth-footer"><span className="status-dot violet"/> Endpoint v{version} <span>Self-hosted • Private by design</span></div>
     </section>
   </main>
 }

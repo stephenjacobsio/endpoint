@@ -34,3 +34,9 @@
 - Explicit confirmation before every tool call, safe JSON/text results, disconnect and idle expiration.
 - Guarded outbound connection policy, bounded response streams and metadata-only protocol history.
 - Controlled local MCP JSON/SSE fixture integration tests and persistence verification.
+
+## 0.6.0 — Distribution
+- Source-free, versioned Compose installation archive with PostgreSQL and persistent encryption-key volumes.
+- Localhost-only service binding and explicit private destination configuration remain unchanged.
+- Production image clean-install and container-recreation smoke tests in CI.
+- Manual, reviewed multi-architecture Docker Hub release workflow; no automatic publication from pull requests.
