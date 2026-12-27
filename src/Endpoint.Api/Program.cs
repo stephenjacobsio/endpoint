@@ -67,7 +67,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// The single-user app is localhost-only by default. Do not enable broad CORS or publish on an untrusted network.
+// The single-owner app is intended for a trusted host or LAN. Do not enable broad CORS or expose it publicly.
 app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -88,7 +89,7 @@ async function reservePort() {
   const probe = createServer()
   await new Promise((resolve, reject) => {
     probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', resolve)
+    probe.listen(0, '0.0.0.0', resolve)
   })
   const port = probe.address().port
   await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()))
@@ -103,14 +104,22 @@ function inspectContainers(port) {
   assert.equal(appInfo.Image, expectedImageId, 'The running app must use the exact local candidate or anonymously pulled image.')
   const bindings = appInfo.HostConfig.PortBindings ?? {}
   assert.deepEqual(Object.keys(bindings), ['8080/tcp'], 'Only the app HTTP port should be published.')
-  assert.deepEqual(bindings['8080/tcp'], [{ HostIp: '127.0.0.1', HostPort: String(port) }], 'Endpoint must be bound to IPv4 loopback only.')
+  const appBindings = bindings['8080/tcp']
+  assert.ok(appBindings?.length && appBindings.every(binding =>
+    ['', '0.0.0.0', '::'].includes(binding.HostIp ?? '') && binding.HostPort === String(port)),
+    'Endpoint must publish the configured port on all interfaces.')
+  assert.equal(appInfo.HostConfig.PublishAllPorts, false, 'Endpoint must not auto-publish other exposed ports.')
   assert.equal(Object.keys(databaseInfo.HostConfig.PortBindings ?? {}).length, 0, 'PostgreSQL must not publish a host port.')
   assert.equal(databaseInfo.HostConfig.PublishAllPorts, false, 'PostgreSQL must not auto-publish exposed ports.')
   assert.ok(Object.values(databaseInfo.NetworkSettings.Ports ?? {}).every(bindings => !bindings?.length),
     'PostgreSQL must not have runtime host port bindings.')
   const runtimeBindings = appInfo.NetworkSettings.Ports?.['8080/tcp']
-  assert.ok(runtimeBindings?.length === 1 && runtimeBindings[0].HostIp === '127.0.0.1' && runtimeBindings[0].HostPort === String(port),
-    'Actual Endpoint port mapping must use the same loopback address.')
+  // Docker may report an additional IPv6 wildcard mapping depending on daemon/network configuration.
+  assert.ok(runtimeBindings?.some(binding => binding.HostIp === '0.0.0.0') &&
+    runtimeBindings.every(binding => ['0.0.0.0', '::'].includes(binding.HostIp) && binding.HostPort === String(port)),
+    'Actual Endpoint port mapping must publish the configured port on all IPv4 interfaces (and optionally IPv6).')
+  assert.ok(Object.entries(appInfo.NetworkSettings.Ports ?? {}).every(([name, mappings]) =>
+    name === '8080/tcp' || !mappings?.length), 'No other Endpoint ports may be published.')
   assert.equal(databaseInfo.HostConfig.NetworkMode, appInfo.HostConfig.NetworkMode, 'Services must share their private Compose network.')
   assert.notEqual(appInfo.HostConfig.NetworkMode, 'host')
   const keys = appInfo.Mounts.find(mount => mount.Destination === '/app/keys')
@@ -157,6 +166,54 @@ async function api(base, path, { method = 'GET', body, authenticated = false, st
   assert.equal(response.status, status, method + ' /api/' + path + ' returned an unexpected status.')
   const contentType = response.headers.get('content-type') ?? ''
   return { response, data: contentType.includes('json') ? await response.json() : null }
+}
+
+// Direct HTTP keeps the TCP destination on loopback while independently controlling the
+// Host header. Unlike fetch this does not depend on Undici's Host normalization behavior.
+async function apiWithHost(port, host, path, { method = 'GET', body, origin, authenticated = false, status = 200 } = {}) {
+  const headers = { Host: host, Accept:'application/json' }
+  if (authenticated) {
+    assert.ok(cookie, 'An authenticated call requires the test session cookie.')
+    headers.Cookie = cookie
+  }
+  if (origin) headers.Origin = origin
+  const payload = method === 'GET' ? undefined : JSON.stringify(body ?? {})
+  if (payload !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    headers['Content-Length'] = Buffer.byteLength(payload)
+    headers['X-Endpoint-CSRF'] = '1'
+  }
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname:'127.0.0.1', port, path:'/api/' + path, method, headers,
+      signal:AbortSignal.timeout(20_000) }, response => {
+      const chunks = []
+      response.on('data', chunk => chunks.push(chunk))
+      response.on('error', reject)
+      response.on('end', () => {
+        try {
+          assert.equal(response.statusCode, status, method + ' /api/' + path + ' returned an unexpected status for Host ' + host + '.')
+          const contentType = response.headers['content-type'] ?? ''
+          resolve(contentType.includes('json') ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null)
+        } catch (error) { reject(error) }
+      })
+    })
+    req.on('error', reject)
+    req.end(payload)
+  })
+}
+
+async function inspectLanHost(port) {
+  const host = 'endpoint.home.arpa:' + port
+  const origin = 'http://' + host
+  const session = await apiWithHost(port, host, 'auth/status', {authenticated:true})
+  assert.equal(session.authenticated, true, 'A configured LAN host must accept an authenticated GET.')
+  assert.equal(session.username, username)
+  await apiWithHost(port, host, 'preferences', {method:'PUT',authenticated:true,origin,body:{theme:'dark'}})
+  assert.equal((await apiWithHost(port,host,'preferences',{authenticated:true})).theme, 'dark', 'A same-origin LAN mutation must persist.')
+  await apiWithHost(port, host, 'preferences', {method:'PUT',authenticated:true,origin:'http://untrusted.home.arpa:' + port,body:{theme:'light'},status:403})
+  assert.equal((await apiWithHost(port,host,'preferences',{authenticated:true})).theme, 'dark', 'A cross-origin mutation must not change preferences.')
+  await apiWithHost(port, host, 'preferences', {method:'PUT',authenticated:true,origin,body:{theme:'light'}})
+  await apiWithHost(port, 'untrusted.home.arpa:' + port, 'health/live', {status:400})
 }
 
 async function inspectExpectedVersion(base) {
@@ -214,6 +271,7 @@ try {
   const settings = {
     ENDPOINT_IMAGE: image, POSTGRES_PASSWORD: databasePassword,
     ENDPOINT_PORT: String(port), ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS: '',
+    ENDPOINT_ALLOWED_HOSTS: 'localhost;127.0.0.1;[::1];endpoint.home.arpa',
   }
   // Explicit env prevents developer/CI shell settings from overriding isolated test defaults.
   composeEnv = { ...process.env, ...settings }
@@ -224,6 +282,7 @@ try {
   assert.match(expectedImageId, /^sha256:[a-f0-9]{64}$/, 'The supplied image must be loaded locally.')
   const releaseConfig = JSON.parse(compose(['config', '--format', 'json']))
   assert.equal(releaseConfig.services.endpoint.image, image, 'Release file must use the supplied image.')
+  assert.equal(releaseConfig.services.endpoint.environment.AllowedHosts, settings.ENDPOINT_ALLOWED_HOSTS, 'Release file must pass the explicit AllowedHosts list.')
   assert.equal(releaseConfig.services.endpoint.build, undefined, 'Release file must not have a build context.')
   assert.equal(releaseConfig.services.endpoint.depends_on.postgres.condition,'service_healthy','The API must wait for PostgreSQL health.')
   assert.ok(releaseConfig.services.endpoint.healthcheck?.test?.length,'Release API healthcheck is missing.')
@@ -231,7 +290,7 @@ try {
   assert.equal((releaseConfig.services.postgres.ports ?? []).length, 0, 'Release file must not publish the database.')
   const ports = releaseConfig.services.endpoint.ports ?? []
   assert.equal(ports.length, 1)
-  assert.equal(ports[0].host_ip, '127.0.0.1', 'Release file must bind to IPv4 loopback.')
+  assert.ok(['', '0.0.0.0'].includes(ports[0].host_ip ?? ''), 'Release file must publish on all IPv4 interfaces.')
   assert.equal(Number(ports[0].published), port)
   assert.equal(Number(ports[0].target), 8080)
 
@@ -252,6 +311,7 @@ try {
   await api(base,'auth/setup',{method:'POST',body:{username:'second-owner',password:ownerPassword},status:409})
   await api(base,'preferences',{method:'PUT',authenticated:true,body:{theme:'light'},csrf:false,status:403})
   await api(base,'preferences',{method:'PUT',authenticated:true,body:{theme:'light'}})
+  await inspectLanHost(port)
 
   const draft = (await api(base,'workspace',{authenticated:true})).data
   assert.ok(draft.workspace.collections.length && draft.workspace.requests.length, 'First-run workspace seed is missing.')
@@ -285,6 +345,7 @@ try {
   assert.equal(authenticated.username,username)
   await api(base,'auth/setup',{method:'POST',body:{username:'second-owner',password:ownerPassword},status:409})
   assert.equal((await api(base,'preferences',{authenticated:true})).data.theme,'light')
+  await inspectLanHost(port)
   assert.deepEqual((await api(base,'workspace',{authenticated:true})).data,savedDraft,'Workspace revision/content did not survive recreation.')
   assert.deepEqual((await api(base,'mcp/servers',{authenticated:true})).data,savedConfigs,'MCP configurations did not survive recreation.')
   inspectEncryptedStorage()
@@ -295,7 +356,7 @@ try {
   const login = await api(base,'auth/login',{method:'POST',body:{username,password:ownerPassword}})
   saveCookie(login.response)
   assert.equal((await api(base,'auth/status',{authenticated:true})).data.authenticated,true)
-  console.log('PASS: image-only release version, first run, loopback binding, private database, one owner, encrypted persistence and session across full recreation.')
+  console.log('PASS: image-only release version, first run, LAN-accessible app binding and host/origin filtering, private database, one owner, encrypted persistence and session across full recreation.')
 } catch (error) {
   console.error(redact(error.message ?? error))
   if (started) {

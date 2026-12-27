@@ -20,10 +20,10 @@ A self-hosted REST API and MCP developer workspace built with .NET 10, React, Ty
 
 ## Run locally with Docker (no source checkout)
 
-Install current Docker Desktop or Docker Engine 28.0+ with Docker Compose v2. Older Docker Engine releases have a known localhost port-publishing caveat; use a current release to preserve local-only access. Once a versioned release is published, download the matching `endpoint-v0.6.0-compose.tar.gz` archive from [GitHub Releases](https://github.com/stephenjacobsio/endpoint/releases). Place the archive in its own installation directory and run these commands **from that directory**:
+Install current Docker Desktop or Docker Engine 28.0+ with Docker Compose v2. Once a versioned release is published, download the matching `endpoint-v0.6.1-compose.tar.gz` archive from [GitHub Releases](https://github.com/stephenjacobsio/endpoint/releases). Place the archive in its own installation directory and run these commands **from that directory**:
 
 ```bash
-tar -xzf endpoint-v0.6.0-compose.tar.gz
+tar -xzf endpoint-v0.6.1-compose.tar.gz
 cp .env.example .env
 # Edit .env: set a long random URL-safe POSTGRES_PASSWORD; keep the supplied versioned ENDPOINT_IMAGE.
 # For example, generate a password with: openssl rand -hex 24
@@ -31,7 +31,19 @@ docker compose pull
 docker compose up -d
 ```
 
-Open http://127.0.0.1:8080 and create your owner account. PostgreSQL migrations run automatically; Endpoint is bound to localhost and the database has no published port. There is no default username or password.
+Open http://localhost:8080 and immediately create your owner account on a trusted network. PostgreSQL migrations run automatically. There is no default username or password.
+
+The default port mapping is `8080:8080` (set `ENDPOINT_PORT` in `.env` to change the host port). PostgreSQL remains internal and has no published port.
+
+For LAN access, add your server's actual IP address or hostname to the allowed hosts in `.env` (replace the examples, omit ports, and never use a wildcard):
+
+```dotenv
+ENDPOINT_ALLOWED_HOSTS=localhost;127.0.0.1;[::1];192.168.1.10;endpoint.home.arpa
+```
+
+Run `docker compose up -d` again and open Endpoint from a trusted LAN device, e.g. `http://192.168.1.10:8080`. Host filtering is separate from the outbound REST/MCP private-destination allowlist.
+
+**Private network only:** restrict access to trusted devices using Docker-aware firewall rules or network ACLs, and protect first-run setup so another client cannot claim the owner account. Do not forward the app's port to the internet. Plain HTTP does not encrypt passwords or session traffic; use a secured network for sensitive data. For host-only access, change the app mapping to `"127.0.0.1:${ENDPOINT_PORT:-8080}:8080"` (use Docker Engine 28.0+ for that loopback restriction).
 
 ```bash
 docker compose logs -f endpoint
@@ -40,7 +52,7 @@ docker compose down
 
 Named volumes preserve PostgreSQL data and encryption/session keys across container recreation. Back up both volumes together; loss of keys can make saved drafts unreadable. Never use `docker compose down -v` unless you intend to erase your data.
 
-To upgrade, keep your existing installation directory, back up both volumes, change `ENDPOINT_IMAGE` in `.env` to the new versioned tag, then run `docker compose pull && docker compose up -d`. Review the release notes before upgrading. Do not change the database password or PostgreSQL major version on an existing volume without following the database's migration procedure.
+To upgrade, keep your existing installation directory and `.env`, back up both volumes, review the release notes and replace `compose.yml` with the new archive version (preserve optional host-only mapping if desired). Update `ENDPOINT_IMAGE` in `.env` to the new versioned tag, then run `docker compose pull && docker compose up -d`. Do not change the database password or PostgreSQL major version on an existing volume without following the database's migration procedure.
 
 ### Build from source
 
@@ -54,7 +66,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Open http://127.0.0.1:8080, just as for the image-only install. See **Develop** below for native API and frontend development.
+Open http://localhost:8080, just as for the image-only install. See **Develop** below for native API and frontend development.
 
 ## REST requests and runner
 
@@ -130,7 +142,7 @@ The manual Release workflow builds and tests the image before publishing version
 
 ## Security and status
 
-Endpoint is a trusted single-owner local app; do not expose it publicly. Authentication uses hashed passwords and HttpOnly cookies. Mutation requests require same-origin JSON and a CSRF marker.
+Endpoint is a trusted single-owner app for your host or private LAN; do not expose it publicly. Authentication uses hashed passwords and HttpOnly cookies. Plain HTTP is unsuitable for untrusted networks; use an appropriately secured network or HTTPS deployment for sensitive traffic. Mutation requests require same-origin JSON and a CSRF marker.
 
 REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Saved workspace drafts, variables and MCP server configurations (including custom header values) are encrypted in PostgreSQL using ASP.NET Data Protection. Protect access to both the database and the persistent key volume (keys themselves rely on local filesystem/volume permissions). Live REST/MCP response bodies, tool arguments and runner payloads remain in memory and are not stored in history. MCP protocol history retains at most 100 metadata-only entries from the last 30 days. Do not enter credentials in a URL or share sensitive responses or exports. Only test systems you are authorized to use.
 
