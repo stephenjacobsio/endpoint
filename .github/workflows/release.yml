@@ -78,20 +78,13 @@ jobs:
         env:
           ENDPOINT_IMAGE: ${{ env.CANDIDATE_IMAGE }}
         run: node tests/compose-smoke.mjs
-      - name: Sign in to Docker Hub
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
       # Enable immutable version tags in Docker Hub as an additional safeguard
       # against races with publishers outside this workflow.
       - name: Refuse to overwrite an existing Docker Hub version
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        # The repository must be public. Check anonymously; push credentials are
+        # only provided to Docker's supported login/build actions.
         run: |
           python3 - <<'PY'
-          import base64
           import http.client
           import json
           import os
@@ -99,16 +92,17 @@ jobs:
 
           image = os.environ["DOCKERHUB_IMAGE"]
           version = os.environ["RELEASE_VERSION"]
-          credentials = f'{os.environ["DOCKERHUB_USERNAME"]}:{os.environ["DOCKERHUB_TOKEN"]}'
-          authorization = base64.b64encode(credentials.encode()).decode()
           query = urllib.parse.urlencode({"service": "registry.docker.io", "scope": f"repository:{image}:pull"})
           try:
               auth = http.client.HTTPSConnection("auth.docker.io", timeout=15)
-              auth.request("GET", f"/token?{query}", headers={"Authorization": f"Basic {authorization}"})
+              auth.request("GET", f"/token?{query}")
               response = auth.getresponse()
               if response.status != 200:
                   raise SystemExit(f"Docker Hub token request failed (HTTP {response.status}).")
-              token = json.loads(response.read())["token"]
+              token_response = json.loads(response.read())
+              token = token_response.get("token") or token_response.get("access_token")
+              if not isinstance(token, str) or not token:
+                  raise ValueError("Invalid Docker Hub token response")
               auth.close()
 
               registry = http.client.HTTPSConnection("registry-1.docker.io", timeout=15)
@@ -123,7 +117,7 @@ jobs:
               })
               status = registry.getresponse().status
               registry.close()
-          except (OSError, http.client.HTTPException, ValueError, KeyError):
+          except (OSError, http.client.HTTPException, ValueError, KeyError, AttributeError):
               raise SystemExit("Could not verify Docker Hub tag availability; publishing stopped.")
           if status == 200:
               raise SystemExit("This version already exists on Docker Hub. Pick a new release version.")
@@ -131,6 +125,11 @@ jobs:
               raise SystemExit(f"Could not verify Docker Hub tag availability (HTTP {status}).")
           print("Version is not present on Docker Hub.")
           PY
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build and publish versioned images
         id: push
         uses: docker/build-push-action@v7
