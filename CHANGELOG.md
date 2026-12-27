@@ -40,3 +40,9 @@
 - Localhost-only service binding and explicit private destination configuration remain unchanged.
 - Production image clean-install and container-recreation smoke tests in CI.
 - Manual, reviewed multi-architecture Docker Hub release workflow; no automatic publication from pull requests.
+
+## 0.6.1 — Simpler Compose
+- App port mapping defaults to all host interfaces for trusted LAN access; PostgreSQL remains unexposed.
+- Removed redundant Compose server URL configuration; the production image already sets it.
+- Preserved health checks, restart policy, database/encryption key volumes, owner authentication, outbound policy and configurable host port.
+- Add optional exact LAN host/IP configuration while retaining the host filter; documented LAN security implications and optional host-only mapping.
