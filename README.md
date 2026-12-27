@@ -2,7 +2,7 @@
 
 A self-hosted REST API and MCP developer workspace built with .NET 10, React, TypeScript, Tailwind CSS and PostgreSQL.
 
-**Current features:** single-owner account, editable and renameable REST request tabs, environment variables, query parameters and headers, Monaco JSON/text editing, response inspection and a bounded Request Runner. MCP navigation is present; MCP connections and tools are not implemented yet.
+**Current features:** single-owner account, saved collections and nested folders, editable requests and environments, local Monaco editing, response inspection, Request Runner, redacted execution history, and Postman/OpenAPI JSON import/export. MCP navigation is present; MCP connections and tools are not implemented yet.
 
 ## Screenshots
 
@@ -33,7 +33,7 @@ docker compose logs -f endpoint
 docker compose down
 ```
 
-Data and session keys persist in named volumes. Do not use `docker compose down -v` unless you intend to erase them. Image-only Compose installation from Docker Hub is planned for release; these commands build from source.
+Workspace data, history and encryption/session keys persist in named volumes. Back up both volumes together; loss of the key volume can make saved drafts unreadable. Do not use `docker compose down -v` unless you intend to erase them. Image-only Compose installation from Docker Hub is planned for release; these commands build from source.
 
 ## REST requests and runner
 
@@ -46,6 +46,14 @@ ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS=api.home:8081,host.docker.internal:5000
 ```
 
 Inside Docker, `localhost` refers to Endpoint's container, not the host machine. On Linux, configure a host-gateway mapping or a dedicated Docker network if needed. Do not expose a database or management service simply to make it reachable.
+
+## Organize your workspace
+
+Create and rename collections, nested folders, request drafts and environments from the sidebar. Move requests between collections/folders. **Save** commits the complete workspace revision, including draft URL, body, headers, query parameters and environment variables. Unsaved changes remain local to the current browser session. Conflicting saves from another tab are rejected instead of overwriting newer data; reload the saved workspace when you are ready to discard local changes.
+
+The **History** view records completed Send and Runner attempts: timestamp, method, destination origin (scheme/host/port only), status and latency. Paths, query strings, bodies and header values are not stored. History keeps up to 100 recent entries from the last 30 days and can be cleared independently of the saved workspace.
+
+**Import/export** supports bounded Postman v2 collections and OpenAPI 3 JSON. Review parsed candidates and select what to add; importing never executes a request or automatically saves it. Select collections, requests or environments to export. Exports omit environment values, recognized credential-bearing fields and uncertain text bodies. Review every export before sharing because arbitrary request data may still contain sensitive information. Remote references, scripts, authentication settings and unsupported operations are not fetched or executed.
 
 ## Develop
 
@@ -85,13 +93,13 @@ npm run build
 npm run test
 ```
 
-CI additionally checks auth and real REST execution against PostgreSQL and a controlled local HTTP fixture.
+CI additionally checks auth, real REST execution and organization against PostgreSQL and a controlled local HTTP fixture, including conflicting revisions, invalid relationships, redaction and persistence across API restart.
 
 ## Security and status
 
 Endpoint is a trusted single-owner local app; do not expose it publicly. Authentication uses hashed passwords and HttpOnly cookies. Mutation requests require same-origin JSON and a CSRF marker.
 
-REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Request drafts, environment variables and recent runner results are in memory, not persisted or logged. Do not enter credentials in a URL or share a sensitive response. Only test systems you are authorized to use.
+REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Saved workspace drafts and variables are encrypted in PostgreSQL using ASP.NET Data Protection. Protect access to both the database and the persistent key volume (keys themselves rely on local filesystem/volume permissions). Live response bodies and runner payloads remain in memory and are not stored in history. Do not enter credentials in a URL or share sensitive responses or exports. Only test systems you are authorized to use.
 
 See [ROADMAP.md](ROADMAP.md) for upcoming work, including the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/) integration.
 
