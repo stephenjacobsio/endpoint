@@ -19,6 +19,6 @@ export function EnvironmentEditor({name, baseUrl, rows, onBaseUrl, onRows, diagn
       <button className="icon-button" aria-label={'Remove variable '+(i+1)} onClick={()=>onRows(rows.filter((_,j)=>j!==i))}><X size={13}/></button>
     </div>)}
     {diagnostic&&<p className="environment-diagnostic" role="status">{diagnostic}</p>}
-    <p className="help-text">Use {'{{baseUrl}}'} or {'{{variableName}}'} in the URL, query, enabled headers or body. Variables stay in memory; never store sensitive information in demo mode.</p>
+    <p className="help-text">Use {'{{baseUrl}}'} or {'{{variableName}}'} in the URL, query, enabled headers or body. Save stores these variables in the encrypted local workspace; exports sanitize credential values. Never enter secrets in demo mode.</p>
   </div>
 }

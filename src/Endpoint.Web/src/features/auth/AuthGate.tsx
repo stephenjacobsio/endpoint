@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, Braces, Eye, EyeOff, Globe2, LockKeyhole, Server, ShieldCheck, Zap } from 'lucide-react'
 import App from '../../App'
@@ -11,6 +11,7 @@ type Connection = 'checking' | 'ready' | 'offline'
 export function AuthGate() {
   const [connection, setConnection] = useState<Connection>('checking')
   const [session, setSession] = useState<AuthStatus | null>(null)
+  const verified=useRef<AuthStatus|null>(null)
   const [preview, setPreview] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -23,11 +24,14 @@ export function AuthGate() {
     try {
       const status = await getAuthStatus(signal)
       if (signal?.aborted) return
+      verified.current=status
       setSession(status)
       setConnection('ready')
       setPreview(false)
     } catch {
       if (signal?.aborted) return
+      // Keep the already-loaded local draft visible during a transient outage. The real server still enforces every API session.
+      if(verified.current?.authenticated)return
       setSession(null)
       setConnection('offline')
     }
@@ -77,6 +81,7 @@ export function AuthGate() {
       await authMutation(setup ? 'setup' : 'login', { username: name, password })
       const status = await getAuthStatus()
       if (!status.authenticated) throw new Error('A session could not be verified. Please try signing in.')
+      verified.current=status
       setSession(status)
       setPassword('')
       setConfirmation('')
@@ -96,6 +101,7 @@ export function AuthGate() {
       await authMutation('logout')
       const status = await getAuthStatus()
       if (status.authenticated) throw new Error('Sign-out could not be verified. Please try again.')
+      verified.current=status
       setSession(status)
       setPassword('')
     } catch (cause) {
@@ -130,7 +136,7 @@ export function AuthGate() {
         <div className="auth-feature"><div><Braces size={20} /></div><span><b>MCP workspace</b><small>Explore the foundation for model-connected tools.</small></span></div>
         <div className="auth-feature"><div><ShieldCheck size={20} /></div><span><b>Local by design</b><small>One owner account per installation.</small></span></div>
       </div>
-      <div className="auth-story-foot"><Server size={15} /> SELF-HOSTED <span /> MILESTONE 3</div>
+      <div className="auth-story-foot"><Server size={15} /> SELF-HOSTED <span /> MILESTONE 4</div>
     </section>
     <section className="auth-main" aria-label="Account access">
       <div className="auth-form-wrap">
@@ -159,7 +165,7 @@ export function AuthGate() {
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password or public registration.' : 'Authentication is managed by your local server.'}</p>
         </>}
       </div>
-      <div className="auth-footer"><span className="status-dot violet"/> Endpoint v0.3.0 <span>Self-hosted • Private by design</span></div>
+      <div className="auth-footer"><span className="status-dot violet"/> Endpoint v0.4.0 <span>Self-hosted • Private by design</span></div>
     </section>
   </main>
 }

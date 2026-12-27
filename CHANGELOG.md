@@ -19,3 +19,10 @@
 - Lazy-loaded local Monaco editor with JSON diagnostics and syntax highlighting.
 - Named environment variables and unresolved-variable validation.
 - Safe response inspection modes, keyboard shortcuts, and p95 runner latency.
+
+## 0.4.0 — Organization
+- Saved owner-scoped collections, nested folders, requests and environments.
+- Encrypted PostgreSQL workspace with explicit revisioned saves and conflict protection.
+- Real bounded execution history with sensitive request/response data excluded.
+- Selectable Postman v2 and OpenAPI 3 JSON import/export with conservative redaction.
+- PostgreSQL restart, concurrent-save, history and interchange integration tests.

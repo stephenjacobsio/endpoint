@@ -16,6 +16,7 @@ export interface RestResponse {
   headers: { key: string; value: string }[]
   truncated: boolean
   error?: string
+  historyWarning?: string
 }
 export interface RunResult { iteration: number; statusCode?: number; elapsedMs: number; error?: string }
 export interface RunStatus {

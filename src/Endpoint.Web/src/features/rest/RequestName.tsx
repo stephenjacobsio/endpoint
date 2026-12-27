@@ -11,7 +11,7 @@ export function RequestName({name, editing, onEdit, onSave, onCancel}:{
   },[editing,name])
   function save(){const next=value.trim();if(next)onSave(next);else onCancel()}
   return editing?<form className="request-name-editor" onSubmit={e=>{e.preventDefault();save()}}>
-    <input ref={input} aria-label="Request name" value={value} maxLength={80} onChange={e=>setValue(e.target.value)}
+    <input ref={input} aria-label="Request name" value={value} maxLength={100} onChange={e=>setValue(e.target.value)}
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onCancel()}}}/>
     <button className="icon-button" type="submit" aria-label="Save request name"><Check size={15}/></button>
     <button className="icon-button" type="button" onClick={onCancel} aria-label="Cancel rename"><X size={15}/></button>

@@ -1,7 +1,9 @@
+using Endpoint.Api.Organization;
+
 namespace Endpoint.Api.Rest;
 
 // In-memory, bounded run history. Never persists request URLs, bodies, headers or credentials.
-public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifetime lifetime)
+public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifetime lifetime, IRequestHistory history)
 {
     private readonly object gate = new();
     private readonly Dictionary<string, ActiveRun> runs = [];
@@ -9,7 +11,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
     private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan Retention = TimeSpan.FromMinutes(15);
 
-    public RunStatus Start(RunRequest request)
+    public RunStatus Start(int ownerId, RunRequest request)
     {
         executor.Validate(request.Request);
         if (request.Count is < 1 or > 50)
@@ -27,7 +29,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
             Prune();
             if (runs.Values.Any(run => !run.IsFinished))
                 throw new RestValidationException("Only one request runner may be active at a time.");
-            var run = new ActiveRun(Guid.NewGuid().ToString("N"), request.Count);
+            var run = new ActiveRun(Guid.NewGuid().ToString("N"), ownerId, request.Count);
             runs.Add(run.Id, run);
             // This operation is independent of the initiating HTTP request.
             _ = RunAsync(run, request.Request!, request.IntervalSeconds);
@@ -35,21 +37,21 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
         }
     }
 
-    public RunStatus? Get(string id)
+    public RunStatus? Get(int ownerId, string id)
     {
         lock (gate)
         {
             Prune();
-            return runs.TryGetValue(id, out var run) ? run.Snapshot() : null;
+            return runs.TryGetValue(id, out var run) && run.OwnerId == ownerId ? run.Snapshot() : null;
         }
     }
 
-    public RunStatus? Cancel(string id)
+    public RunStatus? Cancel(int ownerId, string id)
     {
         lock (gate)
         {
             Prune();
-            if (!runs.TryGetValue(id, out var run)) return null;
+            if (!runs.TryGetValue(id, out var run) || run.OwnerId != ownerId) return null;
             run.Cancel();
             return run.Snapshot();
         }
@@ -67,6 +69,8 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
                 duration.Token.ThrowIfCancellationRequested();
                 if (i > 1) await Task.Delay(TimeSpan.FromSeconds(interval), duration.Token);
                 var result = await executor.ExecuteAsync(request, duration.Token);
+                if (!await history.RecordAsync(run.OwnerId, request, result, run.Id))
+                    result = result with { HistoryWarning = "Response received, but request history could not be saved." };
                 run.AddResult(i, result);
                 // A policy failure or network failure must not repeatedly contact an unreachable target.
                 if (result.StatusCode is 0 or 429)
@@ -102,7 +106,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
         }
     }
 
-    private sealed class ActiveRun(string id, int total) : IDisposable
+    private sealed class ActiveRun(string id, int ownerId, int total) : IDisposable
     {
         private readonly object sync = new();
         private readonly CancellationTokenSource cancel = new();
@@ -112,6 +116,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
         private string state = "running";
         private RestResponse? last;
         public string Id { get; } = id;
+        public int OwnerId { get; } = ownerId;
         public int Total { get; } = total;
         public CancellationToken Token => cancel.Token;
         public bool IsFinished { get { lock (sync) return finished.HasValue; } }
