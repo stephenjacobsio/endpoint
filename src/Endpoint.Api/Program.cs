@@ -87,13 +87,13 @@ await using (var scope = app.Services.CreateAsyncScope())
     }
 }
 
-app.MapGet("/api/health/live", () => Results.Ok(new { status = "healthy", service = "Endpoint API", version = "0.2.0" }));
+app.MapGet("/api/health/live", () => Results.Ok(new { status = "healthy", service = "Endpoint API", version = "0.3.0" }));
 app.MapGet("/api/health", async (EndpointDbContext db, CancellationToken ct) =>
 {
     bool connected;
     try { connected = await db.Database.CanConnectAsync(ct); }
     catch { connected = false; }
-    var response = new { status = connected ? "healthy" : "unhealthy", service = "Endpoint API", version = "0.2.0", database = connected ? "connected" : "unavailable", checkedAt = DateTimeOffset.UtcNow };
+    var response = new { status = connected ? "healthy" : "unhealthy", service = "Endpoint API", version = "0.3.0", database = connected ? "connected" : "unavailable", checkedAt = DateTimeOffset.UtcNow };
     return connected ? Results.Ok(response) : Results.Json(response, statusCode: 503);
 });
 

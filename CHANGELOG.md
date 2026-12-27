@@ -13,3 +13,9 @@
 - Sequential bounded runner with live progress, status, timing statistics and cancellation.
 - Authenticated endpoints; explicit private-destination allowlist, DNS-pinned connections, redirect refusal, rate and size limits.
 - Controlled PostgreSQL-backed REST integration checks.
+
+## 0.3.0 — REST editor and response inspection
+- Renameable request tabs with per-request draft and response state.
+- Lazy-loaded local Monaco editor with JSON diagnostics and syntax highlighting.
+- Named environment variables and unresolved-variable validation.
+- Safe response inspection modes, keyboard shortcuts, and p95 runner latency.

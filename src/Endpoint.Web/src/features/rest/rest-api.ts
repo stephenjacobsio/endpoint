@@ -34,7 +34,8 @@ export const runIsActive = (run: RunStatus) => ['queued', 'pending', 'running', 
 export function latencyStats(results: RunResult[]) {
   const times = results.map(result=>result.elapsedMs).filter(Number.isFinite)
   if (!times.length) return null
-  return {average:times.reduce((sum,n)=>sum+n,0)/times.length,min:Math.min(...times),max:Math.max(...times)}
+  const sorted=[...times].sort((a,b)=>a-b)
+  return {average:times.reduce((sum,n)=>sum+n,0)/times.length,min:sorted[0],p95:sorted[Math.ceil(0.95*sorted.length)-1],max:sorted[sorted.length-1]}
 }
 export const durationUpperBound = (count: number, interval: number, timeout: number) => count * timeout + (count - 1) * interval
 

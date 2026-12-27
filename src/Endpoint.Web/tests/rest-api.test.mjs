@@ -40,7 +40,7 @@ test('runner confirms repeat modifications, tracks bounded duration and computes
   for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(requiresRepeatConfirmation(method),true)
   for(const method of ['GET','HEAD','OPTIONS'])assert.equal(requiresRepeatConfirmation(method),false)
   assert.equal(durationUpperBound(3,2,15),49)
-  assert.deepEqual(latencyStats([{iteration:1,elapsedMs:10},{iteration:2,elapsedMs:30}]),{average:20,min:10,max:30})
+  assert.deepEqual(latencyStats([{iteration:1,elapsedMs:10},{iteration:2,elapsedMs:30}]),{average:20,min:10,p95:30,max:30})
   assert.equal(latencyStats([]),null)
   assert.equal(runIsActive(run),true)
   assert.equal(runIsActive({...run,state:'cancelled'}),true)
@@ -54,4 +54,9 @@ test('transport and policy errors are displayed, not replaced with fake success'
   assert.equal((await executeRequest(req)).error,'Timed out.')
   fetch.mock.mockImplementation(async()=>new Response('<html/>',{headers:{'Content-Type':'text/html'}}))
   await assert.rejects(executeRequest(req),/not available/)
+})
+test('p95 uses nearest rank for small and unsorted samples',()=>{
+  const prices=Array.from({length:20},(_,i)=>({iteration:i+1,elapsedMs:20-i}))
+  assert.deepEqual(latencyStats(prices),{average:10.5,min:1,p95:19,max:20})
+  assert.equal(latencyStats([{iteration:1,elapsedMs:42}]).p95,42)
 })
