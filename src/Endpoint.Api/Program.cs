@@ -1,4 +1,5 @@
 using Endpoint.Api.Auth;
+using Endpoint.Api.Rest;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -7,11 +8,13 @@ using Endpoint.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
 var connection = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connection))
     throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection with your PostgreSQL credentials.");
 builder.Services.AddDbContext<EndpointDbContext>(options => options.UseNpgsql(connection, p => p.CommandTimeout(5)));
 builder.Services.AddProblemDetails();
+builder.Services.AddRestWorkspace();
 builder.Services.AddScoped<IPasswordHasher<OwnerAccount>, PasswordHasher<OwnerAccount>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
@@ -39,6 +42,7 @@ if (!string.IsNullOrWhiteSpace(keysPath)) dataProtection.PersistKeysToFileSystem
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddRestRateLimits();
     options.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions
@@ -83,17 +87,18 @@ await using (var scope = app.Services.CreateAsyncScope())
     }
 }
 
-app.MapGet("/api/health/live", () => Results.Ok(new { status = "healthy", service = "Endpoint API", version = "0.1.0" }));
+app.MapGet("/api/health/live", () => Results.Ok(new { status = "healthy", service = "Endpoint API", version = "0.2.0" }));
 app.MapGet("/api/health", async (EndpointDbContext db, CancellationToken ct) =>
 {
     bool connected;
     try { connected = await db.Database.CanConnectAsync(ct); }
     catch { connected = false; }
-    var response = new { status = connected ? "healthy" : "unhealthy", service = "Endpoint API", version = "0.1.0", database = connected ? "connected" : "unavailable", checkedAt = DateTimeOffset.UtcNow };
+    var response = new { status = connected ? "healthy" : "unhealthy", service = "Endpoint API", version = "0.2.0", database = connected ? "connected" : "unavailable", checkedAt = DateTimeOffset.UtcNow };
     return connected ? Results.Ok(response) : Results.Json(response, statusCode: 503);
 });
 
 app.MapOwnerAuthentication();
+app.MapRestWorkspace();
 
 app.MapGet("/api/preferences", async (EndpointDbContext db, CancellationToken ct) =>
 {

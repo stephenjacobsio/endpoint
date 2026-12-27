@@ -1,14 +1,25 @@
-import { useEffect,useMemo,useState } from 'react'
-import { Activity, ArrowDownToLine, ArrowLeftRight, ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Clock3, Code2, Database, Folder, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, Sun, Terminal, Unplug, X, Zap } from 'lucide-react'
+import { useCallback,useEffect,useMemo,useState } from 'react'
+import { Activity, ArrowLeftRight, ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Clock3, Code2, Database, Folder, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Play, Search, Settings2, Sun, Terminal, Unplug, X, Zap } from 'lucide-react'
 import type { Health, Method, RequestDraft, Theme, Workspace } from './types/workspace'
 import { getHealth, saveTheme } from './services/api'
-import { CodePanel } from './components/CodePanel'
-import { examples, exampleResponse } from './features/rest/sample'
+import { examples } from './features/rest/sample'
+import { ResponseViewer } from './features/rest/ResponseViewer'
+import { RequestRunner } from './features/rest/RequestRunner'
+import { executeRequest, resolveRequestUrl } from './features/rest/rest-api'
+import type { KeyValue, RestRequest, RestResponse } from './features/rest/rest-api'
+import './features/rest/rest.css'
 
 const methods:Method[]=['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']
 const methodText=(m:Method)=>m==='DELETE'?'DEL':m
 const requestSections=['Params','Headers','Body','Auth','Settings'] as const
 type RequestSection=typeof requestSections[number]
+interface DraftConfiguration { query: KeyValue[]; headers: KeyValue[]; timeout: number }
+interface Execution { response?: RestResponse; error?: string; pending?: boolean }
+type KeyValueUpdate = (previous: KeyValue[]) => KeyValue[]
+function defaultConfig(id: string): DraftConfiguration {
+  return {query:id==='shops'?[{key:'limit',value:'10',enabled:true},{key:'page',value:'1',enabled:true}]:[],
+    headers:[{key:'Accept',value:'application/json',enabled:true}],timeout:15}
+}
 const environments:Record<string,string>={Local:'http://localhost:5000',Staging:'https://staging.example.test',Production:'https://api.example.test'}
 
 interface AppProps {
@@ -39,8 +50,10 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
   const [mcpSection,setMcpSection]=useState('Tools')
   const [mcpServer,setMcpServer]=useState('Endpoint Demo')
   const [split,setSplit]=useState(46)
-  const [query,setQuery]=useState([{key:'limit',value:'10',enabled:true},{key:'page',value:'1',enabled:true}])
-  const [headers,setHeaders]=useState([{key:'Accept',value:'application/json',enabled:true}])
+  const [configs,setConfigs]=useState<Record<string,DraftConfiguration>>({})
+  const [executions,setExecutions]=useState<Record<string,Execution>>({})
+  const [runner,setRunner]=useState<{draftId:string;request:RestRequest}|null>(null)
+  const [environmentUrls,setEnvironmentUrls]=useState(environments)
 
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('endpoint-theme',theme)},[theme])
   useEffect(()=>{
@@ -51,6 +64,37 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
   },[])
   const draft=requests.find(r=>r.id===active)??requests[0]
   const healthy=health?.status==='healthy'
+  const canExecute=!demoMode&&healthy
+  const config=configs[draft.id]??defaultConfig(draft.id)
+  const query=config.query
+  const headers=config.headers
+  const execution=executions[draft.id]
+  const setQuery=(update:KeyValueUpdate)=>setConfigs(previous=>{const current=previous[draft.id]??defaultConfig(draft.id);return {...previous,[draft.id]:{...current,query:update(current.query)}}})
+  const setHeaders=(update:KeyValueUpdate)=>setConfigs(previous=>{const current=previous[draft.id]??defaultConfig(draft.id);return {...previous,[draft.id]:{...current,headers:update(current.headers)}}})
+  const setTimeoutSeconds=(timeout:number)=>setConfigs(previous=>{const current=previous[draft.id]??defaultConfig(draft.id);return {...previous,[draft.id]:{...current,timeout}}})
+  let resolvedUrl=''
+  try{resolvedUrl=resolveRequestUrl(draft.url,environmentUrls[env],query)}catch{resolvedUrl=draft.url.replace('{{baseUrl}}',environmentUrls[env])}
+  function buildRestRequest():RestRequest {
+    if(!Number.isInteger(config.timeout)||config.timeout<1||config.timeout>30)throw new Error('Timeout must be between 1 and 30 seconds.')
+    const url=resolveRequestUrl(draft.url,environmentUrls[env],query)
+    const body=['GET','HEAD'].includes(draft.method)?null:draft.body||null
+    return {method:draft.method,url,headers:headers.filter(h=>h.key.trim()),body,timeoutSeconds:config.timeout}
+  }
+  async function sendRequest(){
+    if(!canExecute||execution?.pending)return
+    const id=draft.id
+    setExecutions(old=>({...old,[id]:{pending:true}}))
+    try { const response=await executeRequest(buildRestRequest());setExecutions(old=>({...old,[id]:{response}})) }
+    catch(cause){setExecutions(old=>({...old,[id]:{error:cause instanceof Error?cause.message:'Request failed.'}}))}
+  }
+  function openRequestRunner(){
+    try {setRunner({draftId:draft.id,request:buildRestRequest()})}
+    catch(cause){setExecutions(old=>({...old,[draft.id]:{error:cause instanceof Error?cause.message:'Invalid request.'}}))}
+  }
+  const onRunnerResponse=useCallback((response:RestResponse)=>{
+    if(runner)setExecutions(old=>({...old,[runner.draftId]:{response}}))
+  },[runner])
+
   const status=checking?'Checking…':healthy?'Connected':healthError?'Backend offline':'Database unavailable'
   const filtered=useMemo(()=>requests.filter(r=>(r.name+' '+r.method+' '+r.url).toLowerCase().includes(search.toLowerCase())),[requests,search])
   function chooseWorkspace(value:Workspace){setWorkspace(value);setSide(value==='rest'?'collections':'servers')}
@@ -91,13 +135,13 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
           <div className="collection-label"><button onClick={()=>setFolderOpen(!folderOpen)} aria-expanded={folderOpen}>{folderOpen?<ChevronDown size={15}/>:<ChevronRight size={15}/>}<Folder size={17}/><span>Coffee API</span></button><span className="count">{requests.length}</span></div>
           {folderOpen&&<div className="folder-requests">{filtered.map(r=><button className={'request-item '+(active===r.id?'active':'')} key={r.id} onClick={()=>openRequest(r.id)}><span className={'method method-'+r.method}>{methodText(r.method)}</span><span>{r.name}</span></button>)}</div>}
           <button className="new-request" onClick={newRequest}><Plus size={15}/> New request</button>
-          <div className="sidebar-note"><span className="tiny-dot"/> SAMPLE COLLECTION <p>CafeLatte example requests are editable drafts. Execution and persistence arrive in later milestones.</p></div>
+          <div className="sidebar-note"><span className="tiny-dot"/> SAMPLE COLLECTION <p>CafeLatte example requests are editable drafts. Execute after signing in. Drafts are kept in memory only.</p></div>
         </>}
         {side==='environments'&&<div className="side-content">
-          {Object.entries(environments).map(([name,url])=><button className={'environment-row '+(env===name?'active':'')} key={name} onClick={()=>setEnv(name)}><span className={'status-dot '+(name==='Local'?'green':name==='Staging'?'amber':'violet')}/><div><b>{name}</b><small>{url}</small></div>{env===name&&<Check size={15}/>}</button>)}
-          <div className="sidebar-note"><span className="tiny-dot"/> SAMPLE VARIABLES <p>Switch environments to preview how the base URL changes. Variable substitution is planned.</p></div>
+          {Object.entries(environmentUrls).map(([name,url])=><button className={'environment-row '+(env===name?'active':'')} key={name} onClick={()=>setEnv(name)}><span className={'status-dot '+(name==='Local'?'green':name==='Staging'?'amber':'violet')}/><div><b>{name}</b><small>{url}</small></div>{env===name&&<Check size={15}/>}</button>)}
+          <div className="environment-edit"><label htmlFor="environment-base-url">Base URL for {env}</label><input id="environment-base-url" value={environmentUrls[env]} onChange={e=>setEnvironmentUrls(prev=>({...prev,[env]:e.target.value}))} /></div><div className="sidebar-note"><span className="tiny-dot"/> ENVIRONMENT VARIABLES <p>The selected Base URL replaces {'{{baseUrl}}'} in requests. Changes are in memory only.</p></div>
         </div>}
-        {side==='history'&&<div className="empty-sidebar"><Clock3 size={29}/><b>No execution history</b><p>Requests and tool calls will appear here after execution is enabled.</p></div>}
+        {side==='history'&&<div className="empty-sidebar"><Clock3 size={29}/><b>No execution history</b><p>Persistent execution history is planned for a later milestone. Current responses are kept in each tab.</p></div>}
         {side==='servers'&&<div className="server-list">
           {['Endpoint Demo','Local MCP Server'].map((server,i)=><button key={server} className={'server-row '+(mcpServer===server?'active':'')} onClick={()=>{setMcpServer(server);setMcpSection('Tools')}}><div className="server-icon"><Braces size={17}/></div><div><b>{server}</b><small>{i===0?'Sample configuration':'Local draft'}</small></div><span className="status-dot muted"/></button>)}
           <div className="sidebar-note"><span className="tiny-dot"/> MCP PREVIEW <p>Streamable HTTP and server discovery will use the official C# SDK in a later milestone.</p></div>
@@ -106,49 +150,43 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
       </aside>}
 
       <main className="main-area">
-        <div className="breadcrumb"><span>{activeIcon}</span><span>{workspace==='rest'?'REST workspace':'MCP workspace'}</span><ChevronRight size={13}/><b>{workspace==='rest'?'Coffee API':mcpServer}</b><span className="breadcrumb-right"><div className="env-selector"><button className="environment-button" onClick={()=>setEnvOpen(!envOpen)} aria-expanded={envOpen}><span className="status-dot green"/>{env}<ChevronDown size={14}/></button>{envOpen&&<div className="dropdown" role="menu">{Object.keys(environments).map(e=><button key={e} role="menuitem" onClick={()=>{setEnv(e);setEnvOpen(false)}}>{e}{e===env&&<Check size={14}/>}</button>)}</div>}</div></span></div>
+        <div className="breadcrumb"><span>{activeIcon}</span><span>{workspace==='rest'?'REST workspace':'MCP workspace'}</span><ChevronRight size={13}/><b>{workspace==='rest'?'Coffee API':mcpServer}</b><span className="breadcrumb-right"><div className="env-selector"><button className="environment-button" onClick={()=>setEnvOpen(!envOpen)} aria-expanded={envOpen}><span className="status-dot green"/>{env}<ChevronDown size={14}/></button>{envOpen&&<div className="dropdown" role="menu">{Object.keys(environmentUrls).map(e=><button key={e} role="menuitem" onClick={()=>{setEnv(e);setEnvOpen(false)}}>{e}{e===env&&<Check size={14}/>}</button>)}</div>}</div></span></div>
         {workspace==='rest'?<>
           <div className="request-tabs">{tabs.map(id=>{const r=requests.find(item=>item.id===id)!;return <div key={id} className={'request-tab '+(id===active?'active':'')}><button className="tab-title" onClick={()=>openRequest(id)}><span className={'method method-'+r.method}>{methodText(r.method)}</span><span>{r.name}</span></button><button className="tab-close" aria-label={'Close '+r.name} onClick={()=>closeTab(id)}><X size={13}/></button></div>})}<button className="add-tab" aria-label="New request tab" title="New request tab" onClick={newRequest}><Plus size={17}/></button></div>
           {tabs.length===0?<div className="main-empty"><Globe2 size={36}/><h2>No request open</h2><p>Open a request from your collection or create a draft.</p><button className="primary" onClick={newRequest}><Plus size={15}/>New request</button></div>:<>
             <div className="request-header"><div className="request-eyebrow"><span>{draft.name}</span><span className="draft-badge">LOCAL DRAFT</span></div><div className="address-row">
                 <select aria-label="HTTP method" value={draft.method} className={'method-select method-'+draft.method} onChange={e=>updateDraft({method:e.target.value as Method})}>{methods.map(m=><option key={m}>{m}</option>)}</select>
                 <input aria-label="Request URL" placeholder="Enter an HTTP request URL" value={draft.url} onChange={e=>updateDraft({url:e.target.value})}/>
-              <button className="send-button" disabled title="HTTP execution will be enabled in Milestone 2">Send <ArrowRight size={16}/></button></div>
-              <div className="resolved-url"><Globe2 size={13}/><span>{draft.url.replace('{{baseUrl}}',environments[env])||'Enter a request URL'}</span><span className="milestone">M1 · execution disabled</span></div>
+              <button className="send-button" disabled={!canExecute||execution?.pending} title={demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request'} onClick={()=>void sendRequest()}>{execution?.pending?'Sending…':'Send'} <ArrowRight size={16}/></button></div>
+              <div className="resolved-url"><Globe2 size={13}/><span title={resolvedUrl}>{resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" onClick={openRequestRunner} disabled={execution?.pending}><Play size={12}/> Runner</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?'REST execution ready':'Backend unavailable'}</span></div>
             </div>
             <div className="editor-split" style={{gridTemplateColumns:`minmax(280px,${split}fr) 7px minmax(300px,${100-split}fr)`}}>
               <section className="editor-pane request-pane">
                 <div className="pane-heading"><div><span className="pane-icon"><Code2 size={16}/></span><h2>Request</h2></div><span className="pane-label">CONFIGURATION</span></div>
                 <nav className="section-tabs" aria-label="Request configuration">{requestSections.map(s=><button key={s} className={requestSection===s?'active':''} onClick={()=>setRequestSection(s)}>{s}{s==='Params'&&<small>{query.filter(q=>q.enabled).length}</small>}</button>)}</nav>
-                {requestSection==='Params'&&<div className="pane-content"><div className="subheading"><b>Query parameters</b><button className="small-button" onClick={()=>setQuery(q=>[...q,{key:'',value:'',enabled:true}])}><Plus size={13}/> Add</button></div><div className="kv-table"><div className="kv-grid kv-head"><span/><span>KEY</span><span>VALUE</span><span/></div>{query.map((q,i)=><div className="kv-grid" key={i}><input aria-label={'Enable parameter '+(i+1)} type="checkbox" checked={q.enabled} onChange={e=>setQuery(prev=>prev.map((p,j)=>j===i?{...p,enabled:e.target.checked}:p))}/><input aria-label={'Parameter key '+(i+1)} value={q.key} placeholder="Key" onChange={e=>setQuery(prev=>prev.map((p,j)=>j===i?{...p,key:e.target.value}:p))}/><input aria-label={'Parameter value '+(i+1)} value={q.value} placeholder="Value" onChange={e=>setQuery(prev=>prev.map((p,j)=>j===i?{...p,value:e.target.value}:p))}/><button className="icon-button" aria-label={'Remove parameter '+(i+1)} onClick={()=>setQuery(p=>p.filter((_,j)=>j!==i))}><X size={14}/></button></div>)}</div><p className="help-text">Configure the query parameters that will accompany your request.</p></div>}
-                {requestSection==='Headers'&&<div className="pane-content"><div className="subheading"><b>Request headers</b><button className="small-button" onClick={()=>setHeaders(q=>[...q,{key:'',value:'',enabled:true}])}><Plus size={13}/> Add</button></div><div className="kv-table"><div className="kv-grid kv-head"><span/><span>KEY</span><span>VALUE</span><span/></div>{headers.map((q,i)=><div className="kv-grid" key={i}><input aria-label={'Enable header '+(i+1)} type="checkbox" checked={q.enabled} onChange={e=>setHeaders(prev=>prev.map((p,j)=>j===i?{...p,enabled:e.target.checked}:p))}/><input aria-label={'Header key '+(i+1)} value={q.key} placeholder="Key" onChange={e=>setHeaders(prev=>prev.map((p,j)=>j===i?{...p,key:e.target.value}:p))}/><input aria-label={'Header value '+(i+1)} value={q.value} placeholder="Value" onChange={e=>setHeaders(prev=>prev.map((p,j)=>j===i?{...p,value:e.target.value}:p))}/><button className="icon-button" aria-label={'Remove header '+(i+1)} onClick={()=>setHeaders(p=>p.filter((_,j)=>j!==i))}><X size={14}/></button></div>)}</div><p className="help-text">Header drafts are kept in memory, not stored on the server.</p></div>}
-                {requestSection==='Body'&&<div className="pane-content"><div className="subheading"><b>Request body</b><span className="pill">JSON draft</span></div><textarea className="json-editor" aria-label="Request body" placeholder="Enter JSON or text…" value={draft.body??''} onChange={e=>updateDraft({body:e.target.value})}/><p className="help-text">Monaco Editor, formatting and body encoding arrive in the execution milestones.</p></div>}
-                {requestSection==='Auth'&&<div className="pane-content"><div className="feature-empty"><Unplug size={26}/><h3>Authentication is planned</h3><p>Basic, Bearer, and API-key support will be added after credential safeguards are in place. Do not enter secrets in preview drafts.</p></div></div>}
-                {requestSection==='Settings'&&<div className="pane-content"><div className="feature-empty"><Settings2 size={26}/><h3>Execution settings</h3><p>Timeout, redirects, cancellation and proxy protections will be available when the REST engine is enabled.</p></div></div>}
-                <div className="pane-foot"><span><span className="status-dot muted"/> Draft • not persisted</span><span>0 bytes sent</span></div>
+                {requestSection==='Params'&&<div className="pane-content"><div className="subheading"><b>Query parameters</b><button className="small-button" onClick={()=>setQuery(q=>[...q,{key:'',value:'',enabled:true}])}><Plus size={13}/> Add</button></div><div className="kv-table"><div className="kv-grid kv-head"><span/><span>KEY</span><span>VALUE</span><span/></div>{query.map((q,i)=><div className="kv-grid" key={i}><input aria-label={'Enable parameter '+(i+1)} type="checkbox" checked={q.enabled} onChange={e=>setQuery(prev=>prev.map((p,j)=>j===i?{...p,enabled:e.target.checked}:p))}/><input aria-label={'Parameter key '+(i+1)} value={q.key} placeholder="Key" onChange={e=>setQuery(prev=>prev.map((p,j)=>j===i?{...p,key:e.target.value}:p))}/><input aria-label={'Parameter value '+(i+1)} value={q.value} placeholder="Value" onChange={e=>setQuery(prev=>prev.map((p,j)=>j===i?{...p,value:e.target.value}:p))}/><button className="icon-button" aria-label={'Remove parameter '+(i+1)} onClick={()=>setQuery(p=>p.filter((_,j)=>j!==i))}><X size={14}/></button></div>)}</div><p className="help-text">Enabled query parameters are appended to the resolved URL.</p></div>}
+                {requestSection==='Headers'&&<div className="pane-content"><div className="subheading"><b>Request headers</b><button className="small-button" onClick={()=>setHeaders(q=>[...q,{key:'',value:'',enabled:true}])}><Plus size={13}/> Add</button></div><div className="kv-table"><div className="kv-grid kv-head"><span/><span>KEY</span><span>VALUE</span><span/></div>{headers.map((q,i)=><div className="kv-grid" key={i}><input aria-label={'Enable header '+(i+1)} type="checkbox" checked={q.enabled} onChange={e=>setHeaders(prev=>prev.map((p,j)=>j===i?{...p,enabled:e.target.checked}:p))}/><input aria-label={'Header key '+(i+1)} value={q.key} placeholder="Key" onChange={e=>setHeaders(prev=>prev.map((p,j)=>j===i?{...p,key:e.target.value}:p))}/><input aria-label={'Header value '+(i+1)} value={q.value} placeholder="Value" onChange={e=>setHeaders(prev=>prev.map((p,j)=>j===i?{...p,value:e.target.value}:p))}/><button className="icon-button" aria-label={'Remove header '+(i+1)} onClick={()=>setHeaders(p=>p.filter((_,j)=>j!==i))}><X size={14}/></button></div>)}</div><p className="help-text">Enabled headers are included when you Send. Header drafts are not persisted.</p></div>}
+                {requestSection==='Body'&&<div className="pane-content"><div className="subheading"><b>Request body</b><span className="pill">JSON draft</span></div><textarea className="json-editor" aria-label="Request body" placeholder="Enter JSON or text…" value={draft.body??''} onChange={e=>updateDraft({body:e.target.value})}/><p className="help-text">Enter the request body as text. Add Content-Type in Headers if needed. GET and HEAD requests do not send a body.</p></div>}
+                {requestSection==='Auth'&&<div className="pane-content"><div className="feature-empty"><Unplug size={26}/><h3>Authentication is planned</h3><p>Dedicated credential management is planned. Configure explicit request headers only if you trust the destination. Never enter secrets in the UI demo.</p></div></div>}
+                {requestSection==='Settings'&&<div className="pane-content"><div className="subheading"><b>Execution settings</b></div><label className="timeout-setting">Request timeout (seconds)<input type="number" min={1} max={30} value={Number.isNaN(config.timeout)?'':config.timeout} onChange={e=>setTimeoutSeconds(e.target.valueAsNumber)}/></label><p className="help-text">Timeout is enforced by the local server. Redirects and destinations are subject to server security policy.</p></div>}
+                <div className="pane-foot"><span><span className="status-dot muted"/> Draft • not persisted</span><span>{execution?.pending?"Sending…":execution?.response?"Response received":"Not executed"}</span></div>
               </section>
               <div className="splitter" role="separator" tabIndex={0} aria-label="Resize request and response panels" aria-orientation="vertical" onKeyDown={e=>{if(e.key==='ArrowLeft')setSplit(s=>Math.max(30,s-3));if(e.key==='ArrowRight')setSplit(s=>Math.min(70,s+3))}} onPointerDown={e=>{const start=e.clientX;const initial=split;const width=e.currentTarget.parentElement!.clientWidth;e.currentTarget.setPointerCapture(e.pointerId);const el=e.currentTarget;el.onpointermove=ev=>setSplit(Math.min(70,Math.max(30,initial+(ev.clientX-start)/width*100)));el.onpointerup=()=>{el.onpointermove=null;el.onpointerup=null}}}/>
-              <section className="editor-pane response-pane">
-                <div className="pane-heading"><div><span className="pane-icon violet"><Terminal size={16}/></span><h2>Response</h2></div><span className="example-tag"><span className="tiny-dot"/> EXAMPLE</span></div>
-                <div className="response-meta"><span className="response-status"><span className="response-state-dot"/>Not executed</span><span><Clock3 size={14}/> — ms</span><span><ArrowDownToLine size={14}/> — B</span></div>
-                <nav className="section-tabs response-tabs" aria-label="Response viewer">{['Pretty','Raw','Preview','Headers'].map(s=><button key={s} className={responseSection===s?'active':''} onClick={()=>setResponseSection(s)}>{s}</button>)}<span className="filetype">JSON <ChevronDown size={13}/></span></nav>
-                <div className="example-notice"><CircleHelp size={15}/><div><b>Illustrative response</b><span>Sample data only. No HTTP request has been sent.</span></div></div>
-                {responseSection==='Preview'?<div className="response-preview"><div className="coffee-card"><span className="coffee-emoji">☕</span><div><b>CafeLatte</b><p>Valencia, CA</p></div><span className="pill">4.8 / 5</span></div><div className="coffee-card"><span className="coffee-emoji">☕</span><div><b>The Daily Grind</b><p>Stevenson Ranch, CA</p></div><span className="pill">4.6 / 5</span></div></div>:responseSection==='Headers'?<div className="pane-content"><p className="help-text">No response headers. Execute a request in Milestone 2.</p></div>:<CodePanel code={responseSection==='Raw'?JSON.stringify(JSON.parse(exampleResponse)):exampleResponse} highlight={responseSection==='Pretty'}/>}
-                <div className="pane-foot"><span><Braces size={13}/> application/json (example)</span><span>UTF-8</span></div>
-              </section>
+              <ResponseViewer response={execution?.response} error={execution?.error} pending={execution?.pending} demoMode={demoMode} section={responseSection} onSection={setResponseSection}/>
             </div>
           </>}
         </>:<div className="mcp-workspace">
           <div className="mcp-overview"><div className="mcp-symbol"><Braces size={32}/></div><div><div className="eyebrow">MODEL CONTEXT PROTOCOL</div><h1>{mcpServer}</h1><p>Inspect Model Context Protocol servers without an LLM or paid API.</p></div><span className="disconnected"><span className="status-dot muted"/> Disconnected</span></div>
-          <div className="mcp-connection"><label>SERVER ENDPOINT</label><div className="mcp-address"><span className="transport">HTTP</span><input aria-label="MCP server endpoint" key={mcpServer} defaultValue={mcpServer==='Endpoint Demo'?'http://localhost:8080/mcp':'http://localhost:3001/mcp'}/><button className="send-button" disabled title="MCP SDK connection is planned">Connect <Unplug size={16}/></button></div><div className="mcp-subline"><span><span className="status-dot muted"/>Streamable HTTP • preview</span><span>Connection not implemented in Milestone 1</span></div></div>
+          <div className="mcp-connection"><label>SERVER ENDPOINT</label><div className="mcp-address"><span className="transport">HTTP</span><input aria-label="MCP server endpoint" key={mcpServer} defaultValue={mcpServer==='Endpoint Demo'?'http://localhost:8080/mcp':'http://localhost:3001/mcp'}/><button className="send-button" disabled title="MCP SDK connection is planned">Connect <Unplug size={16}/></button></div><div className="mcp-subline"><span><span className="status-dot muted"/>Streamable HTTP • preview</span><span>Connection planned for the MCP milestone</span></div></div>
           <div className="mcp-panel"><nav className="section-tabs mcp-tabs">{['Tools','Resources','Prompts','Capabilities','Protocol'].map(s=><button key={s} className={mcpSection===s?'active':''} onClick={()=>setMcpSection(s)}>{s}</button>)}</nav>
             <div className="mcp-empty"><div className="mcp-empty-icon">{mcpSection==='Tools'?<Zap size={30}/>:mcpSection==='Resources'?<Folder size={30}/>:mcpSection==='Prompts'?<Terminal size={30}/>:mcpSection==='Capabilities'?<Activity size={30}/>:<ArrowLeftRight size={30}/>}</div><div className="eyebrow">COMING IN THE MCP MILESTONE</div><h2>{mcpSection==='Tools'?'Discover and execute tools':mcpSection==='Resources'?'Explore server resources':mcpSection==='Prompts'?'Inspect MCP prompts':mcpSection==='Capabilities'?'View server capabilities':'Inspect protocol messages'}</h2><p>{mcpSection==='Tools'?'Connect to a configured server to discover its available tools, inspect schemas, and invoke with explicit confirmation.':mcpSection==='Resources'?'Read and inspect resource metadata and content when a server is connected.':mcpSection==='Prompts'?'Browse prompt definitions and retrieve resolved messages.':mcpSection==='Capabilities'?'Inspect negotiated protocol versions and server feature support.':'View redacted connection and JSON-RPC diagnostics when a connection is established.'}</p><span className="mcp-roadmap-tag"><Check size={13}/> Workspace shell ready</span></div>
           </div>
         </div>}
       </main>
     </div>
-    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v0.1.0</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>Milestone 1 • Foundation Preview</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
-    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>Foundation release</h3><p>Endpoint is a trusted single-owner local app. This milestone includes navigation, editable example drafts, display controls and health. REST and MCP execution, secrets and persistent collections are intentionally not yet available.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
+    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v0.2.0</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>Milestone 2 • REST Execution</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
+    {runner&&<RequestRunner request={runner.request} enabled={canExecute} onClose={()=>setRunner(null)} onResponse={onRunnerResponse}/>}
+    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST execution</h3><p>Endpoint is a trusted single-owner local app. Signed-in owners can execute HTTP requests and run a bounded sequence. MCP execution, saved credentials and persistent collections are planned for later.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
   </div>
 }
 export default App

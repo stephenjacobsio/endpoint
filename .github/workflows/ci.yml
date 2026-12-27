@@ -21,6 +21,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       ConnectionStrings__DefaultConnection: "Host=localhost;Database=endpoint;Username=endpoint;Password=test-only"
+      Endpoint__AllowedPrivateDestinations: "localhost:5000,127.0.0.1:5000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -46,6 +47,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{"username":"ci-owner","password":"incorrect-password"}' "$base/auth/login")" = 401
           curl --fail -c /tmp/endpoint.cookies -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{"username":"ci-owner","password":"test-only-password"}' "$base/auth/login"
           curl --fail -b /tmp/endpoint.cookies "$base/auth/status" | grep '"authenticated":true'
+          node tests/rest-smoke.mjs
   frontend:
     runs-on: ubuntu-latest
     defaults:

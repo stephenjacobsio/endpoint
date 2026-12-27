@@ -9,6 +9,7 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__DefaultConnection: "Host=postgres;Database=endpoint;Username=endpoint;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
       Endpoint__DataProtectionKeys: /app/keys
+      Endpoint__AllowedPrivateDestinations: "${ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS:-}"
     volumes:
       - endpoint-keys:/app/keys
     depends_on:
