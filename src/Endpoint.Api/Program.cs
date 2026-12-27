@@ -1,0 +1,127 @@
+using Endpoint.Api.Auth;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using System.Threading.RateLimiting;
+using Endpoint.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var connection = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connection))
+    throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection with your PostgreSQL credentials.");
+builder.Services.AddDbContext<EndpointDbContext>(options => options.UseNpgsql(connection, p => p.CommandTimeout(5)));
+builder.Services.AddProblemDetails();
+builder.Services.AddScoped<IPasswordHasher<OwnerAccount>, PasswordHasher<OwnerAccount>>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+{
+    options.Cookie.Name = "Endpoint.Session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromHours(12);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization();
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Endpoint");
+var keysPath = builder.Configuration["Endpoint:DataProtectionKeys"];
+if (!string.IsNullOrWhiteSpace(keysPath)) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 12,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
+
+var app = builder.Build();
+app.UseExceptionHandler();
+app.Use(SameOriginGuard.InvokeAsync);
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// The single-user app is localhost-only by default. Do not enable broad CORS or publish on an untrusted network.
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    await next();
+});
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<EndpointDbContext>();
+    var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Database");
+    try
+    {
+        // Migrations execute on the trusted local instance; Compose waits for Postgres readiness.
+        await db.Database.MigrateAsync();
+        logger.LogInformation("Database migrations completed.");
+    }
+    catch (Exception ex)
+    {
+        logger.LogError("Database migration failed: {ErrorType}. Check your local connection settings.", ex.GetType().Name);
+        throw;
+    }
+}
+
+app.MapGet("/api/health/live", () => Results.Ok(new { status = "healthy", service = "Endpoint API", version = "0.1.0" }));
+app.MapGet("/api/health", async (EndpointDbContext db, CancellationToken ct) =>
+{
+    bool connected;
+    try { connected = await db.Database.CanConnectAsync(ct); }
+    catch { connected = false; }
+    var response = new { status = connected ? "healthy" : "unhealthy", service = "Endpoint API", version = "0.1.0", database = connected ? "connected" : "unavailable", checkedAt = DateTimeOffset.UtcNow };
+    return connected ? Results.Ok(response) : Results.Json(response, statusCode: 503);
+});
+
+app.MapOwnerAuthentication();
+
+app.MapGet("/api/preferences", async (EndpointDbContext db, CancellationToken ct) =>
+{
+    var value = await db.WorkspacePreferences.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
+    return Results.Ok(new { theme = value?.Theme ?? "dark" });
+}).RequireAuthorization();
+app.MapPut("/api/preferences", async (PreferenceUpdate update, EndpointDbContext db, CancellationToken ct) =>
+{
+    if (update.Theme is not ("dark" or "light")) return Results.BadRequest(new { error = "Theme must be dark or light." });
+    var value = await db.WorkspacePreferences.FindAsync([1], ct);
+    if (value is null)
+    {
+        value = new() { Id = 1 };
+        db.WorkspacePreferences.Add(value);
+    }
+    value.Theme = update.Theme;
+    value.UpdatedAt = DateTimeOffset.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { theme = value.Theme });
+}).RequireAuthorization();
+app.MapFallback("/api/{**path}", context =>
+{
+    context.Response.StatusCode = StatusCodes.Status404NotFound;
+    return Task.CompletedTask;
+});
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.MapFallbackToFile("index.html");
+app.Run();
+public sealed record PreferenceUpdate(string Theme);
+public partial class Program { }
