@@ -1,0 +1,69 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: endpoint
+          POSTGRES_USER: endpoint
+          POSTGRES_PASSWORD: test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U endpoint -d endpoint"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ConnectionStrings__DefaultConnection: "Host=localhost;Database=endpoint;Username=endpoint;Password=test-only"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet restore Endpoint.slnx
+      - run: dotnet build Endpoint.slnx --no-restore -c Release
+      - name: Database and API smoke test
+        run: |
+          ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet run --project src/Endpoint.Api -c Release --no-build > /tmp/endpoint.log 2>&1 &
+          trap 'cat /tmp/endpoint.log' EXIT
+          curl --retry 30 --retry-delay 1 --retry-connrefused --fail http://127.0.0.1:5080/api/health
+          base=http://127.0.0.1:5080/api
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/preferences")" = 401
+          curl --fail "$base/auth/status" | grep '"initialized":false'
+          curl --fail -c /tmp/endpoint.cookies -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{"username":"ci-owner","password":"test-only-password"}' "$base/auth/setup"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{"username":"second-owner","password":"test-only-password"}' "$base/auth/setup")" = 409
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/endpoint.cookies -X PUT -H 'Content-Type: application/json' -d '{"theme":"light"}' "$base/preferences")" = 403
+          curl --fail -b /tmp/endpoint.cookies -X PUT -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{"theme":"light"}' "$base/preferences"
+          curl --fail -b /tmp/endpoint.cookies "$base/preferences" | grep '"theme":"light"'
+          curl --fail -b /tmp/endpoint.cookies -c /tmp/endpoint.cookies -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{}' "$base/auth/logout"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/endpoint.cookies "$base/preferences")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{"username":"ci-owner","password":"incorrect-password"}' "$base/auth/login")" = 401
+          curl --fail -c /tmp/endpoint.cookies -H 'Content-Type: application/json' -H 'X-Endpoint-CSRF: 1' -d '{"username":"ci-owner","password":"test-only-password"}' "$base/auth/login"
+          curl --fail -b /tmp/endpoint.cookies "$base/auth/status" | grep '"authenticated":true'
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/Endpoint.Web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/Endpoint.Web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t endpoint:ci .
+      - run: POSTGRES_PASSWORD=test-only docker compose config -q
