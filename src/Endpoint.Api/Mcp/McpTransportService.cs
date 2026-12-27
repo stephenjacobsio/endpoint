@@ -65,7 +65,7 @@ public sealed class McpTransportService(IOutboundPolicy policy) : IMcpTransport
             }, http, NullLoggerFactory.Instance, ownsHttpClient: false);
             client = await McpClient.CreateAsync(transport, new McpClientOptions
             {
-                ClientInfo = new Implementation { Name = "Endpoint", Version = "0.5.0" },
+                ClientInfo = new Implementation { Name = "Endpoint", Version = AppVersion.Current },
                 InitializationTimeout = TimeSpan.FromSeconds(10),
                 DiscoverProbeTimeout = TimeSpan.FromSeconds(2)
                 // No roots, sampling, elicitation, authorization discovery, or server-side callbacks are configured.

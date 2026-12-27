@@ -18,26 +18,43 @@ A self-hosted REST API and MCP developer workspace built with .NET 10, React, Ty
 
 ![Endpoint MCP workspace showing a real tool response](docs/endpoint-mcp.jpg)
 
-## Run locally with Docker
+## Run locally with Docker (no source checkout)
 
-Install Docker and Docker Compose, then:
+Install current Docker Desktop or Docker Engine 28.0+ with Docker Compose v2. Older Docker Engine releases have a known localhost port-publishing caveat; use a current release to preserve local-only access. Once a versioned release is published, download the matching `endpoint-v0.6.0-compose.tar.gz` archive from [GitHub Releases](https://github.com/stephenjacobsio/endpoint/releases). Place the archive in its own installation directory and run these commands **from that directory**:
 
 ```bash
-git clone https://github.com/stephenjacobsio/endpoint.git
-cd endpoint
+tar -xzf endpoint-v0.6.0-compose.tar.gz
 cp .env.example .env
-# Set a strong unique POSTGRES_PASSWORD in .env.
-docker compose up --build -d
+# Edit .env: set a long random URL-safe POSTGRES_PASSWORD; keep the supplied versioned ENDPOINT_IMAGE.
+# For example, generate a password with: openssl rand -hex 24
+docker compose pull
+docker compose up -d
 ```
 
-Open http://localhost:8080 and set up your owner account. PostgreSQL migrations run automatically. The app binds to localhost and the database is not exposed publicly.
+Open http://127.0.0.1:8080 and create your owner account. PostgreSQL migrations run automatically; Endpoint is bound to localhost and the database has no published port. There is no default username or password.
 
 ```bash
 docker compose logs -f endpoint
 docker compose down
 ```
 
-Workspace data, history and encryption/session keys persist in named volumes. Back up both volumes together; loss of the key volume can make saved drafts unreadable. Do not use `docker compose down -v` unless you intend to erase them. Image-only Compose installation from Docker Hub is planned for release; these commands build from source.
+Named volumes preserve PostgreSQL data and encryption/session keys across container recreation. Back up both volumes together; loss of keys can make saved drafts unreadable. Never use `docker compose down -v` unless you intend to erase your data.
+
+To upgrade, keep your existing installation directory, back up both volumes, change `ENDPOINT_IMAGE` in `.env` to the new versioned tag, then run `docker compose pull && docker compose up -d`. Review the release notes before upgrading. Do not change the database password or PostgreSQL major version on an existing volume without following the database's migration procedure.
+
+### Build from source
+
+The source tree retains the development Compose file:
+
+```bash
+git clone https://github.com/stephenjacobsio/endpoint.git
+cd endpoint
+cp .env.example .env
+# Edit .env: set a long random URL-safe POSTGRES_PASSWORD.
+docker compose up --build -d
+```
+
+Open http://127.0.0.1:8080, just as for the image-only install. See **Develop** below for native API and frontend development.
 
 ## REST requests and runner
 
@@ -105,7 +122,11 @@ npm run build
 npm run test
 ```
 
-CI checks auth, real REST execution, organization and official MCP SDK operations against PostgreSQL and controlled local HTTP/Streamable HTTP fixtures, including conflicting revisions, invalid relationships, redaction and API restart persistence.
+CI checks auth, real REST execution, organization and official MCP SDK operations against PostgreSQL and controlled local HTTP/Streamable HTTP fixtures, including conflicting revisions, invalid relationships, redaction and API restart persistence. It also builds the production image and runs an image-only clean-install test in a separate directory, including owner/workspace/key persistence after recreating containers.
+
+## Release maintainers
+
+The manual Release workflow builds and tests the image before publishing versioned Linux amd64/arm64 images. Create a public Docker Hub repository first; release verification requires anonymous pull. Enable immutable version tags in Docker Hub to protect existing releases. Configure the GitHub repository variable `DOCKERHUB_IMAGE` (full namespace/repository) and repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token authorized for that repository). Dispatch the workflow on reviewed main only, using the exact version matching the source. No Docker Hub credentials are required for normal CI or local installation. The workflow refuses to overwrite existing version tags. After publication, a separate runner without Docker Hub credentials checks both architecture manifests, pulls the exact public tag and repeats the clean-install test. Only then does it create a draft GitHub release with the image-only Compose archive and a version-pinned environment template; review and publish that draft separately. If post-push verification fails, the image tag already exists but no draft release is created. Use GitHub Actions **Re-run failed jobs** for transient errors; for a code or image defect, fix it and increment the version instead of overwriting the existing tag. Do not publish credentials or use an unversioned image tag. Docker Desktop can run the Linux containers on macOS and Windows; native Linux uses Docker Engine. Cross-platform availability does not imply native end-to-end tests on all three operating systems.
 
 ## Security and status
 
@@ -113,6 +134,6 @@ Endpoint is a trusted single-owner local app; do not expose it publicly. Authent
 
 REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Saved workspace drafts, variables and MCP server configurations (including custom header values) are encrypted in PostgreSQL using ASP.NET Data Protection. Protect access to both the database and the persistent key volume (keys themselves rely on local filesystem/volume permissions). Live REST/MCP response bodies, tool arguments and runner payloads remain in memory and are not stored in history. MCP protocol history retains at most 100 metadata-only entries from the last 30 days. Do not enter credentials in a URL or share sensitive responses or exports. Only test systems you are authorized to use.
 
-MCP uses the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/). See [ROADMAP.md](ROADMAP.md) for upcoming distribution and GraphQL work.
+MCP uses the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/). See [ROADMAP.md](ROADMAP.md) for distribution and upcoming GraphQL work.
 
 MIT license.

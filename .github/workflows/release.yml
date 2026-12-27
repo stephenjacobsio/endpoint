@@ -1,0 +1,209 @@
+name: Docker release
+run-name: Docker release ${{ inputs.version }}
+
+# Publishing is opt-in. Merging this workflow does not publish an image.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (must match Endpoint.Api.csproj, e.g. v0.6.0)'
+        required: true
+        default: v0.6.0
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: endpoint-release
+  cancel-in-progress: false
+
+jobs:
+  publish-image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+      CANDIDATE_IMAGE: endpoint:ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate release version and destination
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+
+          version = os.environ["RELEASE_VERSION"]
+          project_version = ET.parse("src/Endpoint.Api/Endpoint.Api.csproj").findtext("./PropertyGroup/Version")
+          image = os.environ["DOCKERHUB_IMAGE"]
+          with open("src/Endpoint.Web/package.json") as file:
+              package_version = json.load(file)["version"]
+          with open("src/Endpoint.Web/package-lock.json") as file:
+              lock = json.load(file)
+          source_versions = (project_version, package_version, lock["version"], lock["packages"][""]["version"])
+          if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version) or any(
+              version != f"v{source_version}" for source_version in source_versions
+          ):
+              raise SystemExit("Release version must match the API, web package, and npm lockfile.")
+          if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*/[a-z0-9]+(?:[._-][a-z0-9]+)*", image):
+              raise SystemExit("Set DOCKERHUB_IMAGE to namespace/repository in repository variables.")
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - name: Build local candidate
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.CANDIDATE_IMAGE }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.RELEASE_VERSION }}
+      - name: Verify clean image-only installation
+        env:
+          ENDPOINT_IMAGE: ${{ env.CANDIDATE_IMAGE }}
+        run: node tests/compose-smoke.mjs
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # Enable immutable version tags in Docker Hub as an additional safeguard
+      # against races with publishers outside this workflow.
+      - name: Refuse to overwrite an existing Docker Hub version
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import http.client
+          import json
+          import os
+          import urllib.parse
+
+          image = os.environ["DOCKERHUB_IMAGE"]
+          version = os.environ["RELEASE_VERSION"]
+          credentials = f'{os.environ["DOCKERHUB_USERNAME"]}:{os.environ["DOCKERHUB_TOKEN"]}'
+          authorization = base64.b64encode(credentials.encode()).decode()
+          query = urllib.parse.urlencode({"service": "registry.docker.io", "scope": f"repository:{image}:pull"})
+          try:
+              auth = http.client.HTTPSConnection("auth.docker.io", timeout=15)
+              auth.request("GET", f"/token?{query}", headers={"Authorization": f"Basic {authorization}"})
+              response = auth.getresponse()
+              if response.status != 200:
+                  raise SystemExit(f"Docker Hub token request failed (HTTP {response.status}).")
+              token = json.loads(response.read())["token"]
+              auth.close()
+
+              registry = http.client.HTTPSConnection("registry-1.docker.io", timeout=15)
+              registry.request("HEAD", f"/v2/{image}/manifests/{version}", headers={
+                  "Authorization": f"Bearer {token}",
+                  "Accept": ", ".join((
+                      "application/vnd.oci.image.index.v1+json",
+                      "application/vnd.oci.image.manifest.v1+json",
+                      "application/vnd.docker.distribution.manifest.list.v2+json",
+                      "application/vnd.docker.distribution.manifest.v2+json",
+                  )),
+              })
+              status = registry.getresponse().status
+              registry.close()
+          except (OSError, http.client.HTTPException, ValueError, KeyError):
+              raise SystemExit("Could not verify Docker Hub tag availability; publishing stopped.")
+          if status == 200:
+              raise SystemExit("This version already exists on Docker Hub. Pick a new release version.")
+          if status != 404:
+              raise SystemExit(f"Could not verify Docker Hub tag availability (HTTP {status}).")
+          print("Version is not present on Docker Hub.")
+          PY
+      - name: Build and publish versioned images
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.DOCKERHUB_IMAGE }}:${{ env.RELEASE_VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.RELEASE_VERSION }}
+  verify-published-image:
+    needs: publish-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ENDPOINT_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}:${{ inputs.version }}
+      PUBLISHED_DIGEST: ${{ needs.publish-image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # Job-level env cannot use runner.temp. Export a fresh Docker config for
+      # every subsequent step, ensuring the public pull uses no saved credentials.
+      - name: Use anonymous Docker configuration
+        run: |
+          mkdir -p "$RUNNER_TEMP/endpoint-anonymous-docker"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/endpoint-anonymous-docker" >> "$GITHUB_ENV"
+      - name: Verify exact public image manifest and pull
+        run: |
+          test -n "$PUBLISHED_DIGEST"
+          test "$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$ENDPOINT_IMAGE")" = "$PUBLISHED_DIGEST"
+          docker buildx imagetools inspect --raw "$ENDPOINT_IMAGE" > /tmp/endpoint-manifest.json
+          jq -e '
+            [.manifests[] | select(.platform.os == "linux") | .platform.architecture] |
+            (index("amd64") != null and index("arm64") != null)
+          ' /tmp/endpoint-manifest.json
+          docker pull --platform linux/amd64 "$ENDPOINT_IMAGE"
+          test "$(docker image inspect "$ENDPOINT_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA"
+      - name: Smoke test the exact published image
+        run: node tests/compose-smoke.mjs
+      - name: Report publication validation failure
+        if: failure()
+        run: |
+          echo "::error::The versioned tag has been published, but public pull or clean-install verification failed. No GitHub release was created. Re-run only failed jobs for transient failures; if a code fix is needed, increment the version rather than overwrite the published tag."
+
+  release-bundle:
+    needs: verify-published-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Package image-only Compose installation
+        run: |
+          mkdir -p release
+          cp compose.release.yml release/compose.yml
+          cp LICENSE release/LICENSE
+          sed '/^[[:space:]#]*ENDPOINT_IMAGE=/d' .env.example > release/.env.example
+          printf '\nENDPOINT_IMAGE=%s:%s\n' "$DOCKERHUB_IMAGE" "$RELEASE_VERSION" >> release/.env.example
+          tar -czf "endpoint-${RELEASE_VERSION}-compose.tar.gz" -C release .
+      - name: Create draft release for review
+        run: |
+          gh release create "$RELEASE_VERSION" "endpoint-${RELEASE_VERSION}-compose.tar.gz" \
+            --draft --target "$GITHUB_SHA" --title "Endpoint $RELEASE_VERSION" \
+            --notes "Docker image: ${DOCKERHUB_IMAGE}:${RELEASE_VERSION} (linux/amd64, linux/arm64). Extract the Compose bundle, copy .env.example to .env, replace the database password, and run docker compose up -d."
