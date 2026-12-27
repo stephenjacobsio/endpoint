@@ -26,3 +26,11 @@
 - Real bounded execution history with sensitive request/response data excluded.
 - Selectable Postman v2 and OpenAPI 3 JSON import/export with conservative redaction.
 - PostgreSQL restart, concurrent-save, history and interchange integration tests.
+
+## 0.5.0 — MCP workspace
+- Real Streamable HTTP sessions using the official ModelContextProtocol.Core SDK.
+- Encrypted owner-scoped server configurations with revision conflict protection.
+- Bounded discovery of capabilities, tool schemas, resources and prompts.
+- Explicit confirmation before every tool call, safe JSON/text results, disconnect and idle expiration.
+- Guarded outbound connection policy, bounded response streams and metadata-only protocol history.
+- Controlled local MCP JSON/SSE fixture integration tests and persistence verification.

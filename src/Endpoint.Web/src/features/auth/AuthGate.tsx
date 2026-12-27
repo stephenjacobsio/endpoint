@@ -136,7 +136,7 @@ export function AuthGate() {
         <div className="auth-feature"><div><Braces size={20} /></div><span><b>MCP workspace</b><small>Explore the foundation for model-connected tools.</small></span></div>
         <div className="auth-feature"><div><ShieldCheck size={20} /></div><span><b>Local by design</b><small>One owner account per installation.</small></span></div>
       </div>
-      <div className="auth-story-foot"><Server size={15} /> SELF-HOSTED <span /> MILESTONE 4</div>
+      <div className="auth-story-foot"><Server size={15} /> SELF-HOSTED <span /> MILESTONE 5</div>
     </section>
     <section className="auth-main" aria-label="Account access">
       <div className="auth-form-wrap">
@@ -165,7 +165,7 @@ export function AuthGate() {
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password or public registration.' : 'Authentication is managed by your local server.'}</p>
         </>}
       </div>
-      <div className="auth-footer"><span className="status-dot violet"/> Endpoint v0.4.0 <span>Self-hosted • Private by design</span></div>
+      <div className="auth-footer"><span className="status-dot violet"/> Endpoint v0.5.0 <span>Self-hosted • Private by design</span></div>
     </section>
   </main>
 }

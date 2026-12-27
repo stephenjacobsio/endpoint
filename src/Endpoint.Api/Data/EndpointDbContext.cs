@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Endpoint.Api.Auth;
 using Endpoint.Api.Organization;
+using Endpoint.Api.Mcp;
 
 namespace Endpoint.Api.Data;
 
@@ -10,6 +11,8 @@ public sealed class EndpointDbContext(DbContextOptions<EndpointDbContext> option
     public DbSet<OwnerAccount> OwnerAccounts => Set<OwnerAccount>();
     public DbSet<SavedWorkspace> SavedWorkspaces => Set<SavedWorkspace>();
     public DbSet<RequestHistoryEntry> RequestHistory => Set<RequestHistoryEntry>();
+    public DbSet<McpSavedServers> McpSavedServers => Set<McpSavedServers>();
+    public DbSet<McpProtocolLog> McpProtocolLogs => Set<McpProtocolLog>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<WorkspacePreference>().Property(x => x.Id).ValueGeneratedNever();
@@ -34,6 +37,23 @@ public sealed class EndpointDbContext(DbContextOptions<EndpointDbContext> option
             history.Property(h => h.RunId).HasMaxLength(64);
             history.HasIndex(h => new { h.OwnerId, h.CreatedAt });
             history.HasOne<OwnerAccount>().WithMany().HasForeignKey(h => h.OwnerId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<McpSavedServers>(servers =>
+        {
+            servers.HasKey(s => s.OwnerId);
+            servers.Property(s => s.OwnerId).ValueGeneratedNever();
+            servers.Property(s => s.Revision).IsConcurrencyToken();
+            servers.HasOne<OwnerAccount>().WithOne().HasForeignKey<McpSavedServers>(s => s.OwnerId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<McpProtocolLog>(log =>
+        {
+            log.HasKey(l => l.Id);
+            log.Property(l => l.Id).ValueGeneratedNever();
+            log.Property(l => l.ConnectionId).HasMaxLength(64);
+            log.Property(l => l.Operation).HasMaxLength(40);
+            log.Property(l => l.Status).HasMaxLength(20);
+            log.HasIndex(l => new { l.OwnerId, l.CreatedAt });
+            log.HasOne<OwnerAccount>().WithMany().HasForeignKey(l => l.OwnerId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

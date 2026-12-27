@@ -6,5 +6,5 @@ namespace Endpoint.Api.Data.Migrations;
 [DbContext(typeof(EndpointDbContext))]
 public sealed class EndpointDbContextModelSnapshot : ModelSnapshot
 {
-    protected override void BuildModel(ModelBuilder modelBuilder) => OrganizationSchemaModel.Build(modelBuilder);
+    protected override void BuildModel(ModelBuilder modelBuilder) => McpSchemaModel.Build(modelBuilder);
 }
