@@ -1,6 +1,7 @@
 using Endpoint.Api.Auth;
 using Endpoint.Api.Rest;
 using Endpoint.Api.Organization;
+using Endpoint.Api.Mcp;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -17,6 +18,7 @@ builder.Services.AddDbContext<EndpointDbContext>(options => options.UseNpgsql(co
 builder.Services.AddProblemDetails();
 builder.Services.AddRestWorkspace();
 builder.Services.AddOrganization();
+builder.Services.AddMcpWorkspace();
 builder.Services.AddScoped<IPasswordHasher<OwnerAccount>, PasswordHasher<OwnerAccount>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
@@ -45,6 +47,7 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddRestRateLimits();
+    options.AddMcpRateLimits();
     options.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions
@@ -89,19 +92,20 @@ await using (var scope = app.Services.CreateAsyncScope())
     }
 }
 
-app.MapGet("/api/health/live", () => Results.Ok(new { status = "healthy", service = "Endpoint API", version = "0.4.0" }));
+app.MapGet("/api/health/live", () => Results.Ok(new { status = "healthy", service = "Endpoint API", version = "0.5.0" }));
 app.MapGet("/api/health", async (EndpointDbContext db, CancellationToken ct) =>
 {
     bool connected;
     try { connected = await db.Database.CanConnectAsync(ct); }
     catch { connected = false; }
-    var response = new { status = connected ? "healthy" : "unhealthy", service = "Endpoint API", version = "0.4.0", database = connected ? "connected" : "unavailable", checkedAt = DateTimeOffset.UtcNow };
+    var response = new { status = connected ? "healthy" : "unhealthy", service = "Endpoint API", version = "0.5.0", database = connected ? "connected" : "unavailable", checkedAt = DateTimeOffset.UtcNow };
     return connected ? Results.Ok(response) : Results.Json(response, statusCode: 503);
 });
 
 app.MapOwnerAuthentication();
 app.MapRestWorkspace();
 app.MapOrganization();
+app.MapMcpWorkspace();
 
 app.MapGet("/api/preferences", async (EndpointDbContext db, CancellationToken ct) =>
 {

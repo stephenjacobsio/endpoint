@@ -2,7 +2,7 @@
 
 A self-hosted REST API and MCP developer workspace built with .NET 10, React, TypeScript, Tailwind CSS and PostgreSQL.
 
-**Current features:** single-owner account, saved collections and nested folders, editable requests and environments, local Monaco editing, response inspection, Request Runner, redacted execution history, and Postman/OpenAPI JSON import/export. MCP navigation is present; MCP connections and tools are not implemented yet.
+**Current features:** single-owner account, saved collections and nested folders, editable requests and environments, local Monaco editing, response inspection, Request Runner, redacted execution history, Postman/OpenAPI JSON import/export, and real MCP Streamable HTTP connections using the official C# SDK.
 
 ## Screenshots
 
@@ -13,6 +13,10 @@ A self-hosted REST API and MCP developer workspace built with .NET 10, React, Ty
 **Request Runner** — five requests, two seconds between calls, with live progress and latency statistics.
 
 ![Endpoint Request Runner with five successful responses](docs/endpoint-request-runner.jpg)
+
+**MCP workspace** — a confirmed call against a controlled local Streamable HTTP server.
+
+![Endpoint MCP workspace showing a real tool response](docs/endpoint-mcp.jpg)
 
 ## Run locally with Docker
 
@@ -55,6 +59,14 @@ The **History** view records completed Send and Runner attempts: timestamp, meth
 
 **Import/export** supports bounded Postman v2 collections and OpenAPI 3 JSON. Review parsed candidates and select what to add; importing never executes a request or automatically saves it. Select collections, requests or environments to export. Exports omit environment values, recognized credential-bearing fields and uncertain text bodies. Review every export before sharing because arbitrary request data may still contain sensitive information. Remote references, scripts, authentication settings and unsupported operations are not fetched or executed.
 
+## MCP workspace
+
+Open **MCP** and create a named HTTP or HTTPS Streamable HTTP server configuration. Optional custom headers (such as Authorization) are saved with the configuration, then select **Save** and **Connect**. The sample Local MCP Demo address is only a draft; it requires a running local server and an explicit private-destination allowlist entry.
+
+Inspect negotiated capabilities, discovered tools and their JSON input schemas, resources and prompts. Enter tool arguments and explicitly review and confirm each tool call. Resource reads and prompt retrieval are separate explicit actions; Endpoint never follows resource URIs as HTTP links, executes returned content, or submits prompts to an AI model. Responses are displayed as untrusted JSON/text. Protocol history stores operation labels, status and timings only.
+
+Connections are limited to three, expire after 15 minutes of inactivity, and close on disconnect, configuration changes or sign-out. Discovery, arguments, responses and operations are bounded. MCP uses Streamable HTTP (including server-sent event responses), not stdio or legacy standalone SSE connections. OAuth discovery, sampling and server-initiated callbacks are not enabled. Only connect to servers you trust and are authorized to use.
+
 ## Develop
 
 Requires the .NET 10 SDK, Node.js 24 and a reachable PostgreSQL database. The Compose database is internal to the stack and does not expose a host port. For direct development, use an existing local PostgreSQL instance or start a separate loopback-only development database:
@@ -93,14 +105,14 @@ npm run build
 npm run test
 ```
 
-CI additionally checks auth, real REST execution and organization against PostgreSQL and a controlled local HTTP fixture, including conflicting revisions, invalid relationships, redaction and persistence across API restart.
+CI checks auth, real REST execution, organization and official MCP SDK operations against PostgreSQL and controlled local HTTP/Streamable HTTP fixtures, including conflicting revisions, invalid relationships, redaction and API restart persistence.
 
 ## Security and status
 
 Endpoint is a trusted single-owner local app; do not expose it publicly. Authentication uses hashed passwords and HttpOnly cookies. Mutation requests require same-origin JSON and a CSRF marker.
 
-REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Saved workspace drafts and variables are encrypted in PostgreSQL using ASP.NET Data Protection. Protect access to both the database and the persistent key volume (keys themselves rely on local filesystem/volume permissions). Live response bodies and runner payloads remain in memory and are not stored in history. Do not enter credentials in a URL or share sensitive responses or exports. Only test systems you are authorized to use.
+REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Saved workspace drafts, variables and MCP server configurations (including custom header values) are encrypted in PostgreSQL using ASP.NET Data Protection. Protect access to both the database and the persistent key volume (keys themselves rely on local filesystem/volume permissions). Live REST/MCP response bodies, tool arguments and runner payloads remain in memory and are not stored in history. MCP protocol history retains at most 100 metadata-only entries from the last 30 days. Do not enter credentials in a URL or share sensitive responses or exports. Only test systems you are authorized to use.
 
-See [ROADMAP.md](ROADMAP.md) for upcoming work, including the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/) integration.
+MCP uses the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/). See [ROADMAP.md](ROADMAP.md) for upcoming distribution and GraphQL work.
 
 MIT license.

@@ -21,7 +21,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       ConnectionStrings__DefaultConnection: "Host=localhost;Database=endpoint;Username=endpoint;Password=test-only"
-      Endpoint__AllowedPrivateDestinations: "localhost:5000,127.0.0.1:5000"
+      Endpoint__AllowedPrivateDestinations: "localhost:5000,127.0.0.1:5000,localhost:5001,127.0.0.1:5001"
       Endpoint__DataProtectionKeys: /tmp/endpoint-ci-keys
     steps:
       - uses: actions/checkout@v4
@@ -54,11 +54,13 @@ jobs:
           curl --fail -b /tmp/endpoint.cookies "$base/auth/status" | grep '"authenticated":true'
           node tests/rest-smoke.mjs
           node tests/organization-smoke.mjs
+          node tests/mcp-smoke.mjs
           kill "$api_pid"
           wait "$api_pid" || true
           start_api
           curl --retry 30 --retry-delay 1 --retry-connrefused --fail "$base/health"
           node tests/organization-smoke.mjs read
+          node tests/mcp-smoke.mjs read
   frontend:
     runs-on: ubuntu-latest
     defaults:

@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react'
-import { Activity, ArrowLeftRight, ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Folder, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Play, Save, Settings2, Sun, Terminal, Unplug, X, Zap } from 'lucide-react'
+import { ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Play, Save, Settings2, Sun, Unplug, X, Zap } from 'lucide-react'
 import type { Health, Method, Theme, Workspace } from './types/workspace'
 import { getHealth, saveTheme } from './services/api'
 import { ResponseViewer } from './features/rest/ResponseViewer'
@@ -21,6 +21,7 @@ import { HistoryPanel } from './features/organization/HistoryPanel'
 import { deleteItem, folderPath, moveRequest, renameItem } from './features/organization/workspace-model'
 import type { Target, WorkspaceRequest } from './features/organization/workspace-model'
 import './features/organization/organization.css'
+import { McpWorkspace } from './features/mcp/McpWorkspace'
 
 const methods:Method[]=['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']
 const methodText=(m:Method)=>m==='DELETE'?'DEL':m
@@ -58,8 +59,7 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
   const [organizationError,setOrganizationError]=useState('')
   const [exchange,setExchange]=useState(false)
   const [historyRefresh,setHistoryRefresh]=useState(0)
-  const [mcpSection,setMcpSection]=useState('Tools')
-  const [mcpServer,setMcpServer]=useState('Endpoint Demo')
+  const [mcpDirty,setMcpDirty]=useState(false)
   const [split,setSplit]=useState(46)
   const [tabViews,setTabViews]=useState<Record<string,TabView>>({})
   const [executions,setExecutions]=useState<Record<string,Execution>>({})
@@ -211,7 +211,7 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
         <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
         <button className="icon-button" title="Settings" aria-label="Settings" onClick={()=>setSettings(true)}><Settings2 size={17}/></button>
         {demoMode ? <span className="demo-label" title="Example-only preview; not authenticated">UI DEMO</span> : <div className="avatar" title={accountName ?? 'Local owner'}>{(accountName ?? 'EP').slice(0,2).toUpperCase()}</div>}
-        {onExit && <button className="icon-button exit-button" aria-label={demoMode?'Exit preview':'Sign out'} title={demoMode?'Exit preview':'Sign out'} disabled={exitPending} onClick={()=>{if(organization.dirty&&!demoMode)setOrganizationAction({type:'signout'});else void onExit()}}><LogOut size={17}/></button>}
+        {onExit && <button className="icon-button exit-button" aria-label={demoMode?'Exit preview':'Sign out'} title={demoMode?'Exit preview':'Sign out'} disabled={exitPending} onClick={()=>{if((organization.dirty||mcpDirty)&&!demoMode)setOrganizationAction({type:'signout'});else void onExit()}}><LogOut size={17}/></button>}
       </div>
     </header>
 
@@ -223,7 +223,7 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
         {(workspace==='rest'?[['collections',Layers3,'Collections'],['environments',ListTree,'Environments'],['history',History,'History']]:[['servers',Database,'Servers'],['history',History,'History']]).map(([id,Icon,label])=>{const I=Icon as typeof Layers3;return <button key={id as string} className={side===id?'active':''} title={label as string} aria-label={label as string} onClick={()=>{setSide(id as string);setSidebar(true)}}><I size={21} strokeWidth={1.7}/></button>})}
         <div className="rail-bottom"><button title="About Endpoint" aria-label="About Endpoint" onClick={()=>setSettings(true)}><CircleHelp size={20}/></button><button title={sidebar?'Collapse sidebar':'Expand sidebar'} aria-label={sidebar?'Collapse sidebar':'Expand sidebar'} onClick={()=>setSidebar(!sidebar)}>{sidebar?<PanelLeftClose size={20}/>:<PanelLeftOpen size={20}/>}</button></div>
       </nav>
-      {sidebar&&<aside className="sidebar">
+      {workspace==='rest'&&sidebar&&<aside className="sidebar">
         <div className="sidebar-title"><span>{side==='collections'?'COLLECTIONS':side==='environments'?'ENVIRONMENTS':side==='servers'?'MCP SERVERS':'HISTORY'}</span>{side==='collections'&&<button className="icon-button" title="New collection" aria-label="New collection" disabled={!organization.loaded||organization.loading} onClick={()=>setOrganizationAction({type:'collection'})}><Plus size={16}/></button>}</div>
         {side==='collections'&&(organization.loaded&&!organization.loading?<WorkspaceTree document={data} activeId={active} onOpen={openRequest} onNewCollection={()=>setOrganizationAction({type:'collection'})} onNewFolder={target=>setOrganizationAction({type:'folder',target})} onNewRequest={newRequest} onRename={item=>setOrganizationAction({type:'rename',item})} onDelete={item=>setOrganizationAction({type:'delete',item})} onMove={id=>setOrganizationAction({type:'move',id})}/>:<div className="empty-sidebar"><Layers3 size={28}/><b>{organization.loading?'Loading workspace…':'Workspace unavailable'}</b><p>Use Reload to retrieve the saved workspace.</p></div>)}
         {side==='environments'&&<div className="side-content">
@@ -232,16 +232,12 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
           {selectedEnvironment?<EnvironmentEditor name={envName} baseUrl={selectedEnvironment.baseUrl} rows={selectedEnvironment.variables} diagnostic={environmentDiagnostic} onBaseUrl={baseUrl=>updateEnvironment({baseUrl})} onRows={variables=>updateEnvironment({variables})}/>:<p className="empty-environment">No environment selected. Absolute URLs can still be used.</p>}
         </div>}
         {side==='history'&&<HistoryPanel demoMode={demoMode} refreshKey={historyRefresh}/>}
-        {side==='servers'&&<div className="server-list">
-          {['Endpoint Demo','Local MCP Server'].map((server,i)=><button key={server} className={'server-row '+(mcpServer===server?'active':'')} onClick={()=>{setMcpServer(server);setMcpSection('Tools')}}><div className="server-icon"><Braces size={17}/></div><div><b>{server}</b><small>{i===0?'Sample configuration':'Local draft'}</small></div><span className="status-dot muted"/></button>)}
-          <div className="sidebar-note"><span className="tiny-dot"/> MCP PREVIEW <p>Streamable HTTP and server discovery will use the official C# SDK in a later milestone.</p></div>
-        </div>}
         <div className="sidebar-foot"><div className="workspace-indicator"><span className="workspace-cube"><Layers3 size={15}/></span><div><b>My Workspace</b><small>{demoMode?"Demo • Unsaved":"Local • Single owner"}</small></div></div></div>
       </aside>}
 
-      <main className="main-area">
-        <div className="breadcrumb"><span>{activeIcon}</span><span>{workspace==='rest'?'REST workspace':'MCP workspace'}</span><ChevronRight size={13}/><b>{workspace==='rest'?(activeCollection?.name??'My Workspace'):mcpServer}</b><span className="breadcrumb-right"><div className="env-selector"><button className="environment-button" onClick={()=>setEnvOpen(!envOpen)} aria-expanded={envOpen}><span className="status-dot green"/>{envName}<ChevronDown size={14}/></button>{envOpen&&<div className="dropdown" role="menu">{data.environments.map(e=><button key={e.id} role="menuitem" onClick={()=>{setEnv(e.id);setEnvOpen(false)}}>{e.name}{e.id===env&&<Check size={14}/>}</button>)}</div>}</div></span></div>
-        {workspace==='rest'?<>
+      {workspace==='rest'&&<main className="main-area">
+        <div className="breadcrumb"><span>{activeIcon}</span><span>{workspace==='rest'?'REST workspace':'MCP workspace'}</span><ChevronRight size={13}/><b>{activeCollection?.name??'My Workspace'}</b><span className="breadcrumb-right"><div className="env-selector"><button className="environment-button" onClick={()=>setEnvOpen(!envOpen)} aria-expanded={envOpen}><span className="status-dot green"/>{envName}<ChevronDown size={14}/></button>{envOpen&&<div className="dropdown" role="menu">{data.environments.map(e=><button key={e.id} role="menuitem" onClick={()=>{setEnv(e.id);setEnvOpen(false)}}>{e.name}{e.id===env&&<Check size={14}/>}</button>)}</div>}</div></span></div>
+        <>
           <div className="request-tabs">{tabs.map(id=>{const r=requests.find(item=>item.id===id);if(!r)return null;return <div key={id} className={'request-tab '+(id===active?'active':'')}><button className="tab-title" title={r.name+" · double-click to rename"} onClick={()=>openRequest(id)} onDoubleClick={()=>{openRequest(id);setRenaming(id)}}><span className={'method method-'+r.method}>{methodText(r.method)}</span><span>{r.name}</span></button><button className="tab-close" aria-label={'Close '+r.name} onClick={()=>closeTab(id)}><X size={13}/></button></div>})}<button className="add-tab" aria-label="New request tab" title="New request tab" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={17}/></button></div>
           {!draft.id||tabs.length===0||organization.loading?<div className="main-empty"><Globe2 size={36}/><h2>{organization.loading?"Loading workspace…":"No request open"}</h2><p>Open a request from your collection or create a draft.</p><button className="primary" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={15}/>New request</button></div>:<>
             <div className="request-header"><div className="request-eyebrow"><RequestName key={draft.id} name={draft.name} editing={renaming===draft.id} onEdit={()=>setRenaming(draft.id)} onSave={name=>{updateDraft({name});setRenaming(null)}} onCancel={()=>setRenaming(null)}/><span className="draft-badge">{demoMode?"DEMO DRAFT":organization.dirty?"UNSAVED":"SAVED"}</span></div><div className="address-row">
@@ -268,20 +264,15 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
               <ResponseViewer theme={theme} response={execution?.response} error={execution?.error} pending={execution?.pending} demoMode={demoMode} section={responseSection} onSection={setResponseSection}/>
             </div>
           </>}
-        </>:<div className="mcp-workspace">
-          <div className="mcp-overview"><div className="mcp-symbol"><Braces size={32}/></div><div><div className="eyebrow">MODEL CONTEXT PROTOCOL</div><h1>{mcpServer}</h1><p>Inspect Model Context Protocol servers without an LLM or paid API.</p></div><span className="disconnected"><span className="status-dot muted"/> Disconnected</span></div>
-          <div className="mcp-connection"><label>SERVER ENDPOINT</label><div className="mcp-address"><span className="transport">HTTP</span><input aria-label="MCP server endpoint" key={mcpServer} defaultValue={mcpServer==='Endpoint Demo'?'http://localhost:8080/mcp':'http://localhost:3001/mcp'}/><button className="send-button" disabled title="MCP SDK connection is planned">Connect <Unplug size={16}/></button></div><div className="mcp-subline"><span><span className="status-dot muted"/>Streamable HTTP • preview</span><span>Connection planned for the MCP milestone</span></div></div>
-          <div className="mcp-panel"><nav className="section-tabs mcp-tabs">{['Tools','Resources','Prompts','Capabilities','Protocol'].map(s=><button key={s} className={mcpSection===s?'active':''} onClick={()=>setMcpSection(s)}>{s}</button>)}</nav>
-            <div className="mcp-empty"><div className="mcp-empty-icon">{mcpSection==='Tools'?<Zap size={30}/>:mcpSection==='Resources'?<Folder size={30}/>:mcpSection==='Prompts'?<Terminal size={30}/>:mcpSection==='Capabilities'?<Activity size={30}/>:<ArrowLeftRight size={30}/>}</div><div className="eyebrow">COMING IN THE MCP MILESTONE</div><h2>{mcpSection==='Tools'?'Discover and execute tools':mcpSection==='Resources'?'Explore server resources':mcpSection==='Prompts'?'Inspect MCP prompts':mcpSection==='Capabilities'?'View server capabilities':'Inspect protocol messages'}</h2><p>{mcpSection==='Tools'?'Connect to a configured server to discover its available tools, inspect schemas, and invoke with explicit confirmation.':mcpSection==='Resources'?'Read and inspect resource metadata and content when a server is connected.':mcpSection==='Prompts'?'Browse prompt definitions and retrieve resolved messages.':mcpSection==='Capabilities'?'Inspect negotiated protocol versions and server feature support.':'View redacted connection and JSON-RPC diagnostics when a connection is established.'}</p><span className="mcp-roadmap-tag"><Check size={13}/> Workspace shell ready</span></div>
-          </div>
-        </div>}
-      </main>
+        </>
+      </main>}
+      <McpWorkspace demoMode={demoMode} visible={workspace==='mcp'} showSidebar={sidebar} showProtocol={side==='history'} networkReady={!demoMode&&healthy} theme={theme} onDirtyChange={setMcpDirty}/>
     </div>
-    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v0.4.0</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>Milestone 4 • Organization</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
+    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v0.5.0</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>Milestone 5 • MCP</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
     {organizationAction&&<OrganizationDialog action={organizationAction} document={data} onCancel={()=>setOrganizationAction(null)} onConfirm={confirmOrganization}/>}
     {exchange&&<ExchangeDialog document={data} demoMode={demoMode} onClose={()=>setExchange(false)} onImport={value=>organization.setDocument(value)}/>}
     {runner&&<RequestRunner request={runner.request} enabled={canExecute} onClose={()=>setRunner(null)} onResponse={onRunnerResponse}/>}
-    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Endpoint is a trusted single-owner local app. Signed-in owners can execute HTTP requests and run a bounded sequence. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP execution remains planned.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
+    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Endpoint is a trusted single-owner local app. Signed-in owners can execute HTTP requests and run a bounded sequence. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP servers support Streamable HTTP with explicit tool invocation confirmation.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
   </div>
 }
 export default App
