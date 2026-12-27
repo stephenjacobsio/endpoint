@@ -2,7 +2,7 @@
 
 A self-hosted REST API and MCP developer workspace built with .NET 10, React, TypeScript, Tailwind CSS and PostgreSQL.
 
-**Current features:** single-owner account, REST requests, editable query parameters and headers, JSON/text bodies, response inspection, and a bounded Request Runner. MCP navigation is present; MCP connections and tools are not implemented yet.
+**Current features:** single-owner account, editable and renameable REST request tabs, environment variables, query parameters and headers, Monaco JSON/text editing, response inspection and a bounded Request Runner. MCP navigation is present; MCP connections and tools are not implemented yet.
 
 ## Screenshots
 
@@ -37,7 +37,7 @@ Data and session keys persist in named volumes. Do not use `docker compose down 
 
 ## REST requests and runner
 
-Select a method and URL, configure parameters, headers and body, then click **Send**. Inspect the actual response and elapsed time. Click **Runner** to repeat an authorized request 1–50 times with a 1–60 second interval between completions. The runner is sequential, displays real results and latency statistics, and can be stopped. It has a 10-minute hard limit and stops on network errors or HTTP 429. Repeated write methods require explicit confirmation.
+Select a method and URL, configure parameters, headers and body, then click **Send** (Ctrl/Cmd + Enter). Edit the request name and switch tabs without losing the current draft. Use environment variables to substitute request values; unresolved variables are flagged before execution. Monaco provides local syntax highlighting, formatting, find and JSON diagnostics without requiring a CDN; diagnostics are advisory so intentionally invalid API input can still be tested. Inspect the actual response in Pretty, Raw, Preview or Headers mode. Preview never executes response HTML or scripts. Click **Runner** (Ctrl/Cmd + Shift + Enter) to repeat an authorized request 1–50 times with a 1–60 second interval between completions. The runner is sequential, displays real results and min/mean/p95/max latency, and can be stopped. It has a 10-minute hard limit and stops on network errors or HTTP 429. Repeated write methods require explicit confirmation.
 
 Public destinations must resolve to permitted public addresses. To test a private or local service you own or are authorized to test, add exact host:port entries in `.env` and restart Compose, for example:
 
@@ -49,15 +49,24 @@ Inside Docker, `localhost` refers to Endpoint's container, not the host machine.
 
 ## Develop
 
-Requires .NET 10 SDK, Node.js 24 and a local PostgreSQL instance. For the API:
+Requires the .NET 10 SDK, Node.js 24 and a reachable PostgreSQL database. The Compose database is internal to the stack and does not expose a host port. For direct development, use an existing local PostgreSQL instance or start a separate loopback-only development database:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=localhost;Database=endpoint;Username=endpoint;Password=YOUR_LOCAL_PASSWORD'
+export POSTGRES_PASSWORD='your-local-db-password'
+docker run -d --name endpoint-dev-db \
+  -e POSTGRES_DB=endpoint -e POSTGRES_USER=endpoint -e POSTGRES_PASSWORD \
+  -p 127.0.0.1:5432:5432 -v endpoint-dev-data:/var/lib/postgresql postgres:18-alpine
+```
+
+From the repository root, start the API:
+
+```bash
+export ConnectionStrings__DefaultConnection="Host=localhost;Database=endpoint;Username=endpoint;Password=$POSTGRES_PASSWORD"
 export Endpoint__AllowedPrivateDestinations='localhost:5000'
 ASPNETCORE_URLS=http://localhost:5080 dotnet run --project src/Endpoint.Api
 ```
 
-In another terminal:
+In a separate terminal, start the frontend:
 
 ```bash
 cd src/Endpoint.Web
@@ -65,7 +74,9 @@ npm ci
 npm run dev
 ```
 
-Vite proxies `/api` to the local backend. Build and test:
+Open http://localhost:5173. Vite proxies `/api` to http://localhost:5080. When finished, stop the development database with `docker stop endpoint-dev-db`; restart it later with `docker start endpoint-dev-db`.
+
+Build and test from the repository root:
 
 ```bash
 dotnet build Endpoint.slnx
@@ -80,7 +91,7 @@ CI additionally checks auth and real REST execution against PostgreSQL and a con
 
 Endpoint is a trusted single-owner local app; do not expose it publicly. Authentication uses hashed passwords and HttpOnly cookies. Mutation requests require same-origin JSON and a CSRF marker.
 
-REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Requests and recent runner results are in memory, not persisted or logged. Do not enter credentials in a URL or share a sensitive response. Only test systems you are authorized to use.
+REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Request drafts, environment variables and recent runner results are in memory, not persisted or logged. Do not enter credentials in a URL or share a sensitive response. Only test systems you are authorized to use.
 
 See [ROADMAP.md](ROADMAP.md) for upcoming work, including the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/) integration.
 

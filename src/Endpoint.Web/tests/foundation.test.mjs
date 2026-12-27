@@ -14,3 +14,14 @@ test('health client checks real API and rejects HTML fallback',async()=>{
   assert.match(source,/fetch\('\/api\/health'/)
   assert.match(source,/application\/json/)
 })
+
+test('Monaco wrapper uses distinct toolbar styling and measures the editor surface',async()=>{
+  const component=await readFile(new URL('../src/features/rest/MonacoTextEditor.tsx',import.meta.url),'utf8')
+  const css=await readFile(new URL('../src/features/rest/rest.css',import.meta.url),'utf8')
+  assert.match(component,/className="endpoint-editor-toolbar"/)
+  assert.doesNotMatch(component,/className="monaco-toolbar"/)
+  assert.match(css,/\.endpoint-editor-toolbar\{flex:0 0 auto;/)
+  assert.match(css,/\.monaco-surface\{flex:1 1 0;min-height:0;/)
+  assert.match(component,/new ResizeObserver\(layoutEditor\)/)
+  assert.match(component,/resizeObserver\.disconnect\(\)/)
+})
