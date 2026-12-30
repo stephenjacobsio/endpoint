@@ -1,9 +1,11 @@
+import { useActiveWorkspaceId } from '../organization/account-workspaces'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorkspaceDocument } from './workspace-model'
 import { emptyWorkspace } from './workspace-model'
 import { loadWorkspace, saveWorkspace, WorkspaceError } from './workspace-api'
 
 export function useWorkspace(demoMode:boolean){
+  const workspaceId = useActiveWorkspaceId()
   const [document,setDocument]=useState<WorkspaceDocument>(emptyWorkspace)
   const [saved,setSaved]=useState<WorkspaceDocument|null>(null)
   const [revision,setRevision]=useState(0)
@@ -17,12 +19,12 @@ export function useWorkspace(demoMode:boolean){
     if(demoMode||saveLock.current)return
     setLoading(true);setError('')
     try{
-      const result=await loadWorkspace(signal)
+      const result=await loadWorkspace(signal,workspaceId)
       if(signal?.aborted)return
       setDocument(result.workspace);setSaved(result.workspace);setRevision(result.revision);setConflict(false)
     }catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:'Unable to load workspace.')}
     finally{if(!signal?.aborted)setLoading(false)}
-  },[demoMode])
+  },[demoMode,workspaceId])
   useEffect(()=>{const controller=new AbortController();void reload(controller.signal);return()=>controller.abort()},[reload])
   const dirty=!!saved&&JSON.stringify(document)!==JSON.stringify(saved)
   useEffect(()=>{
@@ -37,7 +39,7 @@ export function useWorkspace(demoMode:boolean){
     const submitted=current.current
     try{
       if(new TextEncoder().encode(JSON.stringify(submitted)).length>512*1024)throw new Error('Workspace exceeds the 512 KiB storage limit.')
-      const result=await saveWorkspace({revision,workspace:submitted})
+      const result=await saveWorkspace({revision,workspace:submitted},workspaceId)
       setRevision(result.revision);setSaved(result.workspace)
       // Keep edits made while the network request was in flight; never overwrite them.
       setDocument(previous=>JSON.stringify(previous)===JSON.stringify(submitted)?result.workspace:previous)

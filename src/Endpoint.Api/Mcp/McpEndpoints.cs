@@ -30,18 +30,18 @@ public static class McpEndpoints
 
     public static void MapMcpWorkspace(this WebApplication app)
     {
-        var mcp = app.MapGroup("/api/mcp").RequireAuthorization();
+        var mcp = app.MapGroup("/api/mcp").RequireAuthorization().AddEndpointFilter<WorkspaceScopeFilter>();
         mcp.MapGet("/servers", async (HttpContext context, McpServerStore store, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Ok(await store.GetAsync(OrganizationEndpoints.OwnerId(context), ct));
+            return Results.Ok(await store.GetAsync(WorkspaceScopeFilter.GetScope(context), ct));
         });
         mcp.MapPut("/servers", async (HttpContext context, McpServerSnapshot input, McpServerStore store, McpConnectionRegistry registry, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             try
             {
-                var owner = OrganizationEndpoints.OwnerId(context);
+                var owner = WorkspaceScopeFilter.GetScope(context);
                 var saved = await store.SaveAsync(owner, input, ct);
                 await registry.InvalidateChangedAsync(owner, saved.Servers, CancellationToken.None);
                 return Results.Ok(saved);
@@ -53,7 +53,7 @@ public static class McpEndpoints
         {
             context.Response.Headers.CacheControl = "no-store";
             if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
-            var owner = OrganizationEndpoints.OwnerId(context);
+            var owner = WorkspaceScopeFilter.GetScope(context);
             var config = (await store.GetAsync(owner, ct)).Servers.SingleOrDefault(server => server.Id == input.ServerId);
             if (config is null) return Results.NotFound(new { error = "Save an MCP server configuration before connecting." });
             try
@@ -73,30 +73,30 @@ public static class McpEndpoints
         {
             context.Response.Headers.CacheControl = "no-store";
             if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
-            try { return Results.Ok(await registry.CallToolAsync(OrganizationEndpoints.OwnerId(context), id, input.Name, input.Arguments, input.Confirmed, ct)); }
+            try { return Results.Ok(await registry.CallToolAsync(WorkspaceScopeFilter.GetScope(context), id, input.Name, input.Arguments, input.Confirmed, ct)); }
             catch (McpConnectionException ex) { return Error(ex); }
         }).RequireRateLimiting("mcp-operation");
         mcp.MapPost("/connections/{id}/resources/read", async (HttpContext context, string id, ResourceReadRequest input, McpConnectionRegistry registry, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
-            try { return Results.Ok(await registry.ReadResourceAsync(OrganizationEndpoints.OwnerId(context), id, input.Uri, ct)); }
+            try { return Results.Ok(await registry.ReadResourceAsync(WorkspaceScopeFilter.GetScope(context), id, input.Uri, ct)); }
             catch (McpConnectionException ex) { return Error(ex); }
         }).RequireRateLimiting("mcp-operation");
         mcp.MapPost("/connections/{id}/prompts/get", async (HttpContext context, string id, PromptGetRequest input, McpConnectionRegistry registry, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
-            try { return Results.Ok(await registry.GetPromptAsync(OrganizationEndpoints.OwnerId(context), id, input.Name, input.Arguments, ct)); }
+            try { return Results.Ok(await registry.GetPromptAsync(WorkspaceScopeFilter.GetScope(context), id, input.Name, input.Arguments, ct)); }
             catch (McpConnectionException ex) { return Error(ex); }
         }).RequireRateLimiting("mcp-operation");
         mcp.MapDelete("/connections/{id}", async (HttpContext context, string id, McpConnectionRegistry registry, CancellationToken ct) =>
-            await registry.DisconnectAsync(OrganizationEndpoints.OwnerId(context), id, ct)
+            await registry.DisconnectAsync(WorkspaceScopeFilter.GetScope(context), id, ct)
                 ? Results.Ok(new { disconnected = true }) : Results.NotFound(new { error = "Connection not found." }));
         mcp.MapGet("/connections/{id}/logs", async (HttpContext context, string id, IMcpProtocolLogStore logs, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Ok(new { entries = await logs.ListAsync(OrganizationEndpoints.OwnerId(context), id, ct) });
+            return Results.Ok(new { entries = await logs.ListAsync(WorkspaceScopeFilter.GetScope(context), id, ct) });
         });
     }
 

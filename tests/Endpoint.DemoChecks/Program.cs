@@ -5,6 +5,14 @@ using Endpoint.Api.Mcp;
 using Endpoint.Api.Rest;
 using Microsoft.Extensions.Configuration;
 
+if (args is ["workspace-migration"])
+{
+    var connection = Environment.GetEnvironmentVariable("ENDPOINT_MIGRATION_TEST_CONNECTION")
+        ?? throw new InvalidOperationException("Use a new disposable test database.");
+    await WorkspaceMigrationCheck.RunAsync(connection);
+    return;
+}
+
 var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
 {
     ["Endpoint:PublicDemo"] = "true",

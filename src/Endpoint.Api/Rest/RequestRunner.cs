@@ -11,7 +11,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
     private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan Retention = TimeSpan.FromMinutes(15);
 
-    public RunStatus Start(int ownerId, RunRequest request)
+    public RunStatus Start(WorkspaceScope workspace, RunRequest request)
     {
         executor.Validate(request.Request);
         if (request.Count is < 1 or > 50)
@@ -29,7 +29,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
             Prune();
             if (runs.Values.Any(run => !run.IsFinished))
                 throw new RestValidationException("Only one request runner may be active at a time.");
-            var run = new ActiveRun(Guid.NewGuid().ToString("N"), ownerId, request.Count);
+            var run = new ActiveRun(Guid.NewGuid().ToString("N"), workspace, request.Count);
             runs.Add(run.Id, run);
             // This operation is independent of the initiating HTTP request.
             _ = RunAsync(run, request.Request!, request.IntervalSeconds);
@@ -37,23 +37,31 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
         }
     }
 
-    public RunStatus? Get(int ownerId, string id)
+    public RunStatus? Get(WorkspaceScope workspace, string id)
     {
         lock (gate)
         {
             Prune();
-            return runs.TryGetValue(id, out var run) && run.OwnerId == ownerId ? run.Snapshot() : null;
+            return runs.TryGetValue(id, out var run) && run.Workspace == workspace ? run.Snapshot() : null;
         }
     }
 
-    public RunStatus? Cancel(int ownerId, string id)
+    public RunStatus? Cancel(WorkspaceScope workspace, string id)
     {
         lock (gate)
         {
             Prune();
-            if (!runs.TryGetValue(id, out var run) || run.OwnerId != ownerId) return null;
+            if (!runs.TryGetValue(id, out var run) || run.Workspace != workspace) return null;
             run.Cancel();
             return run.Snapshot();
+        }
+    }
+
+    public void CancelWorkspace(WorkspaceScope workspace)
+    {
+        lock (gate)
+        {
+            foreach (var run in runs.Values.Where(run => run.Workspace == workspace)) run.Cancel();
         }
     }
 
@@ -69,7 +77,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
                 duration.Token.ThrowIfCancellationRequested();
                 if (i > 1) await Task.Delay(TimeSpan.FromSeconds(interval), duration.Token);
                 var result = await executor.ExecuteAsync(request, duration.Token);
-                if (!await history.RecordAsync(run.OwnerId, request, result, run.Id))
+                if (!await history.RecordAsync(run.Workspace, request, result, run.Id))
                     result = result with { HistoryWarning = "Response received, but request history could not be saved." };
                 run.AddResult(i, result);
                 // A policy failure or network failure must not repeatedly contact an unreachable target.
@@ -106,7 +114,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
         }
     }
 
-    private sealed class ActiveRun(string id, int ownerId, int total) : IDisposable
+    private sealed class ActiveRun(string id, WorkspaceScope workspace, int total) : IDisposable
     {
         private readonly object sync = new();
         private readonly CancellationTokenSource cancel = new();
@@ -116,7 +124,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
         private string state = "running";
         private RestResponse? last;
         public string Id { get; } = id;
-        public int OwnerId { get; } = ownerId;
+        public WorkspaceScope Workspace { get; } = workspace;
         public int Total { get; } = total;
         public CancellationToken Token => cancel.Token;
         public bool IsFinished { get { lock (sync) return finished.HasValue; } }

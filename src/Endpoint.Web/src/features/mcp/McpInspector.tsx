@@ -1,3 +1,4 @@
+import { useActiveWorkspaceId } from '../organization/account-workspaces'
 import { useEffect, useState } from 'react'
 import { Activity, Braces, CircleAlert, CircleHelp, FileText, Play, RefreshCw, Terminal, X, Zap } from 'lucide-react'
 import type { Theme } from '../../types/workspace'
@@ -13,6 +14,7 @@ interface ResultView {label:string;result:McpResult}
 export function McpInspector({connection,theme,showProtocol,networkReady,onExpired,onBusy}:{
   connection:McpConnection;theme:Theme;showProtocol:boolean;networkReady:boolean;onExpired:()=>void;onBusy:(busy:boolean)=>void
 }){
+  const workspaceId = useActiveWorkspaceId()
   const [section,setSection]=useState<InspectorTab>('Tools')
   const [toolName,setToolName]=useState(connection.tools[0]?.name??'')
   const [resourceUri,setResourceUri]=useState(connection.resources[0]?.uri??'')
@@ -35,7 +37,7 @@ export function McpInspector({connection,theme,showProtocol,networkReady,onExpir
     if(section!=='Protocol')return
     const controller=new AbortController()
     setLogBusy(true);setLogError('')
-    void loadLogs(connection.connectionId,controller.signal).then(data=>{if(!controller.signal.aborted)setLogs(data.entries)}).catch(cause=>{if(!controller.signal.aborted)setLogError(cause instanceof Error?cause.message:'Unable to load logs.')}).finally(()=>{if(!controller.signal.aborted)setLogBusy(false)})
+    void loadLogs(connection.connectionId,controller.signal,workspaceId).then(data=>{if(!controller.signal.aborted)setLogs(data.entries)}).catch(cause=>{if(!controller.signal.aborted)setLogError(cause instanceof Error?cause.message:'Unable to load logs.')}).finally(()=>{if(!controller.signal.aborted)setLogBusy(false)})
     return()=>controller.abort()
   },[section,connection.connectionId])
   useEffect(()=>{
@@ -62,7 +64,7 @@ export function McpInspector({connection,theme,showProtocol,networkReady,onExpir
     if(!confirmation||busy||!networkReady)return
     const invocation=confirmation
     setConfirmation(null)
-    void perform('Tool: '+invocation.name,()=>callTool(connection.connectionId,invocation.name,invocation.args,true))
+    void perform('Tool: '+invocation.name,()=>callTool(connection.connectionId,invocation.name,invocation.args,true,workspaceId))
   }
   function retrievePrompt(){
     if(!prompt||busy||!networkReady)return
@@ -71,13 +73,13 @@ export function McpInspector({connection,theme,showProtocol,networkReady,onExpir
       const missing=prompt.arguments?.find(a=>a.required&&!Object.hasOwn(argumentsObject,a.name))
       if(missing)throw new Error('Required prompt argument is missing: '+missing.name)
       for(const value of Object.values(argumentsObject))if(value===null||!['string','number','boolean'].includes(typeof value))throw new Error('Prompt arguments must be strings, numbers or booleans.')
-      void perform('Prompt: '+prompt.name,()=>getPrompt(connection.connectionId,prompt.name,argumentsObject))
+      void perform('Prompt: '+prompt.name,()=>getPrompt(connection.connectionId,prompt.name,argumentsObject,workspaceId))
     }catch(cause){setError(cause instanceof Error?cause.message:'Invalid arguments.')}
   }
   async function refreshLogs(){
     if(logBusy||!networkReady)return
     setLogBusy(true);setLogError('')
-    try{setLogs((await loadLogs(connection.connectionId)).entries)}
+    try{setLogs((await loadLogs(connection.connectionId,undefined,workspaceId)).entries)}
     catch(cause){setLogError(cause instanceof Error?cause.message:'Unable to load logs.')}
     finally{setLogBusy(false)}
   }
@@ -97,7 +99,7 @@ export function McpInspector({connection,theme,showProtocol,networkReady,onExpir
         {connection.resources.length===0?<div className="feature-empty"><FileText size={26}/><h3>No resources exposed</h3><p>The server has not listed any readable resources.</p></div>:<>
         <label className="mcp-field">Resource<select aria-label="Discovered resource" value={resourceUri} onChange={e=>{setResourceUri(e.target.value);setResult(undefined);setError('')}} disabled={disabled}>{connection.resources.map(r=><option key={r.uri} value={r.uri}>{r.name} — {r.uri}</option>)}</select></label>
         {resource&&<div className="mcp-resource-detail"><b>{resource.name}</b><code>{resource.uri}</code>{resource.mimeType&&<span className="pill">{resource.mimeType}</span>}<p className="mcp-untrusted-description">{resource.description??'No description supplied.'}</p></div>}
-        <div className="mcp-operation-actions"><span><CircleHelp size={14}/> Resource content is displayed as untrusted text.</span><button className="primary" disabled={disabled||!resource} onClick={()=>resource&&void perform('Resource: '+resource.name,()=>readResource(connection.connectionId,resource.uri))}><FileText size={15}/> Read resource</button></div></>}</>}
+        <div className="mcp-operation-actions"><span><CircleHelp size={14}/> Resource content is displayed as untrusted text.</span><button className="primary" disabled={disabled||!resource} onClick={()=>resource&&void perform('Resource: '+resource.name,()=>readResource(connection.connectionId,resource.uri,workspaceId))}><FileText size={15}/> Read resource</button></div></>}</>}
       {section==='Prompts'&&<><div className="mcp-section-heading"><Terminal size={17}/><h2>Discovered prompts</h2><span className="pill">{connection.prompts.length} available</span></div>
         {connection.prompts.length===0?<div className="feature-empty"><Terminal size={26}/><h3>No prompts exposed</h3><p>The server did not advertise prompt templates.</p></div>:<>
         <label className="mcp-field">Prompt<select aria-label="Discovered prompt" value={promptName} onChange={e=>{setPromptName(e.target.value);setResult(undefined);setError('')}} disabled={disabled}>{connection.prompts.map(p=><option key={p.name}>{p.name}</option>)}</select></label>

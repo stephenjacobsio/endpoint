@@ -40,7 +40,12 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <CodeBlock>{jsonPlaceholder + '/posts/1'}</CodeBlock>
         <p>Click <strong>Send</strong>. The Response panel shows the actual HTTP status, elapsed time, and response data. Click <strong>Save</strong> to keep your workspace.</p>
       </div>
-      <h3>Two workspaces, one app</h3>
+      <div className="docs-card">
+        <h3>Manage multiple workspaces</h3>
+        <p>Use the workspace selector in the header to separate projects, clients or experiments. Create a new workspace with the plus button, rename the selected workspace with the pencil, and delete it with the trash icon. New workspaces start empty; existing data remains in your Default workspace.</p>
+        <p>Save changes before switching. Each workspace has its own saved requests, environments, history and MCP configuration; switching never copies records. Deleting a workspace permanently removes its records. At least one workspace must remain.</p>
+      </div>
+      <h3>REST and MCP in every workspace</h3>
       <div className="docs-card-grid">
         <div className="docs-card"><Globe2 size={20} /><h4>REST</h4><p>Build, save, run and inspect HTTP requests.</p></div>
         <div className="docs-card"><Braces size={20} /><h4>MCP</h4><p>Manage Streamable HTTP server configurations and, when self-hosted, explore tools, resources and prompts.</p></div>

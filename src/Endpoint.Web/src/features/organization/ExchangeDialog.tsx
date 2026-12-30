@@ -1,3 +1,4 @@
+import { useActiveWorkspaceId } from '../organization/account-workspaces'
 import { useState } from 'react'
 import { Download, Upload, X } from 'lucide-react'
 import type { WorkspaceDocument } from './workspace-model'
@@ -8,6 +9,7 @@ import { exportWorkspace, importWorkspace } from './workspace-api'
 export function ExchangeDialog({document,demoMode,onClose,onImport}:{
   document:WorkspaceDocument;demoMode:boolean;onClose:()=>void;onImport:(value:WorkspaceDocument)=>void
 }){
+  const workspaceId = useActiveWorkspaceId()
   const [mode,setMode]=useState<'import'|'export'>('import')
   const [format,setFormat]=useState<ExchangeFormat>('postman')
   const [source,setSource]=useState('')
@@ -23,7 +25,7 @@ export function ExchangeDialog({document,demoMode,onClose,onImport}:{
   async function parse(){
     if(demoMode||busy||!source.trim())return
     setBusy(true);reset()
-    try{const result=await importWorkspace(format,source);setPreview(result);setWarnings(result.warnings)}
+    try{const result=await importWorkspace(format,source,workspaceId);setPreview(result);setWarnings(result.warnings)}
     catch(cause){setError(cause instanceof Error?cause.message:'Unable to parse import.')}
     finally{setBusy(false)}
   }
@@ -32,7 +34,7 @@ export function ExchangeDialog({document,demoMode,onClose,onImport}:{
     setBusy(true);setError('');setDownloaded(false)
     try{
       const selected=selectWorkspaceSubset(document,requests,collections,environments)
-      const result=await exportWorkspace(format,selected);setWarnings(result.warnings)
+      const result=await exportWorkspace(format,selected,workspaceId);setWarnings(result.warnings)
       const blob=new Blob([result.document],{type:'application/json;charset=utf-8'})
       const url=URL.createObjectURL(blob)
       const a=window.document.createElement('a');a.href=url;a.download=format==='postman'?'endpoint.postman_collection.json':'endpoint.openapi.json'

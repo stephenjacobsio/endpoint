@@ -7,6 +7,7 @@ public static class OrganizationEndpoints
     public static IServiceCollection AddOrganization(this IServiceCollection services)
     {
         services.AddScoped<WorkspaceStore>();
+        services.AddScoped<AccountWorkspaceStore>();
         services.AddSingleton<HistoryStore>();
         services.AddSingleton<IRequestHistory>(sp => sp.GetRequiredService<HistoryStore>());
         services.AddSingleton<WorkspaceInterchange>();
@@ -15,16 +16,17 @@ public static class OrganizationEndpoints
 
     public static void MapOrganization(this WebApplication app)
     {
-        var workspace = app.MapGroup("/api/workspace").RequireAuthorization();
+        app.MapAccountWorkspaces();
+        var workspace = app.MapGroup("/api/workspace").RequireAuthorization().AddEndpointFilter<WorkspaceScopeFilter>();
         workspace.MapGet("", async (HttpContext context, WorkspaceStore store, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Ok(await store.GetAsync(OwnerId(context), ct));
+            return Results.Ok(await store.GetAsync(WorkspaceScopeFilter.GetScope(context), ct));
         });
         workspace.MapPut("", async (HttpContext context, WorkspaceSnapshot input, WorkspaceStore store, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            try { return Results.Ok(await store.SaveAsync(OwnerId(context), input, ct)); }
+            try { return Results.Ok(await store.SaveAsync(WorkspaceScopeFilter.GetScope(context), input, ct)); }
             catch (WorkspaceValidationException ex) { return Results.BadRequest(new { error = ex.Message }); }
             catch (WorkspaceConflictException) { return Results.Conflict(new { error = "Workspace changed in another tab. Reload the saved workspace before saving again." }); }
         });
@@ -50,14 +52,14 @@ public static class OrganizationEndpoints
             catch (WorkspaceValidationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         });
 
-        var history = app.MapGroup("/api/history").RequireAuthorization();
+        var history = app.MapGroup("/api/history").RequireAuthorization().AddEndpointFilter<WorkspaceScopeFilter>();
         history.MapGet("", async (HttpContext context, HistoryStore store, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Ok(new { entries = await store.ListAsync(OwnerId(context), ct) });
+            return Results.Ok(new { entries = await store.ListAsync(WorkspaceScopeFilter.GetScope(context), ct) });
         });
         history.MapDelete("", async (HttpContext context, HistoryStore store, CancellationToken ct) =>
-            Results.Ok(new { deleted = await store.ClearAsync(OwnerId(context), ct) }));
+            Results.Ok(new { deleted = await store.ClearAsync(WorkspaceScopeFilter.GetScope(context), ct) }));
     }
 
     internal static int OwnerId(HttpContext context) =>

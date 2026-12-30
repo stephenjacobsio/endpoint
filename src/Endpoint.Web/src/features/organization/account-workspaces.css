@@ -1,0 +1,11 @@
+.account-workspace-picker{display:flex;align-items:center;gap:5px;min-width:0;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+.account-workspace-picker select{max-width:130px;min-width:65px;color:var(--text);background:var(--surface);border:0;font:inherit;font-size:12px;outline-offset:2px;text-overflow:ellipsis}
+.account-workspace-picker .icon-button{width:26px;height:26px;padding:3px}
+.account-workspace-picker .settings-modal{text-align:left}
+.workspace-name-field{display:flex;flex-direction:column;gap:8px}
+.workspace-name-field input{padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text)}
+.workspace-picker-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.workspace-picker-error{color:#e47d87}
+.workspace-loading{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+
+@media(max-width:1250px){.topbar:has(.account-workspace-picker){gap:10px}.topbar:has(.account-workspace-picker) .top-right{gap:7px}.account-workspace-picker select{max-width:100px}.topbar:has(.account-workspace-picker) .status-pulse span:last-child{display:none}}

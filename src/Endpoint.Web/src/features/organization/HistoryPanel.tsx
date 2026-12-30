@@ -1,8 +1,10 @@
+import { useActiveWorkspaceId } from '../organization/account-workspaces'
 import { useCallback, useEffect, useState } from 'react'
 import { Clock3, RefreshCw, Trash2 } from 'lucide-react'
 import { clearHistory, loadHistory } from './workspace-api'
 import type { HistoryEntry } from './workspace-api'
 export function HistoryPanel({demoMode,refreshKey}:{demoMode:boolean;refreshKey:number}){
+  const workspaceId = useActiveWorkspaceId()
   const [entries,setEntries]=useState<HistoryEntry[]>([])
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -10,14 +12,14 @@ export function HistoryPanel({demoMode,refreshKey}:{demoMode:boolean;refreshKey:
   const refresh=useCallback(async(signal?:AbortSignal)=>{
     if(demoMode)return
     setBusy(true);setError('')
-    try{const next=await loadHistory(signal);if(!signal?.aborted)setEntries(next.entries)}
+    try{const next=await loadHistory(signal,workspaceId);if(!signal?.aborted)setEntries(next.entries)}
     catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:'Unable to load history.')}
     finally{if(!signal?.aborted)setBusy(false)}
-  },[demoMode])
+  },[demoMode,workspaceId])
   useEffect(()=>{const controller=new AbortController();void refresh(controller.signal);return()=>controller.abort()},[refresh,refreshKey])
   async function clear(){
     setBusy(true);setError('')
-    try{await clearHistory();setConfirm(false);await refresh()}
+    try{await clearHistory(workspaceId);setConfirm(false);await refresh()}
     catch(cause){setError(cause instanceof Error?cause.message:'Unable to clear history.');setBusy(false)}
   }
   return <div className="history-panel">

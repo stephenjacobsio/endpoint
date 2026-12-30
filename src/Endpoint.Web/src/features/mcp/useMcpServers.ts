@@ -1,7 +1,9 @@
+import { useActiveWorkspaceId } from '../organization/account-workspaces'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadServers, McpError, saveServers } from './mcp-api'
 import type { McpServer } from './mcp-api'
 export function useMcpServers(demoMode:boolean,visible:boolean){
+  const workspaceId = useActiveWorkspaceId()
   const [servers,setServers]=useState<McpServer[]>([])
   const [saved,setSaved]=useState<McpServer[]|null>(null)
   const [revision,setRevision]=useState(0)
@@ -15,10 +17,10 @@ export function useMcpServers(demoMode:boolean,visible:boolean){
   const reload=useCallback(async(signal?:AbortSignal)=>{
     if(demoMode||saveLock.current)return
     setLoading(true);setError('')
-    try{const data=await loadServers(signal);if(signal?.aborted)return;setServers(data.servers);setSaved(data.servers);setRevision(data.revision);setConflict(false);loaded.current=true}
+    try{const data=await loadServers(signal,workspaceId);if(signal?.aborted)return;setServers(data.servers);setSaved(data.servers);setRevision(data.revision);setConflict(false);loaded.current=true}
     catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:'Unable to load MCP servers.')}
     finally{if(!signal?.aborted)setLoading(false)}
-  },[demoMode])
+  },[demoMode,workspaceId])
   useEffect(()=>{
     if(!visible||loaded.current)return
     const controller=new AbortController();void reload(controller.signal);return()=>controller.abort()
@@ -34,7 +36,7 @@ export function useMcpServers(demoMode:boolean,visible:boolean){
     saveLock.current=true;setSaving(true);setError('')
     const snapshot=latest.current
     try{
-      const data=await saveServers({revision,servers:snapshot})
+      const data=await saveServers({revision,servers:snapshot},workspaceId)
       setSaved(data.servers);setRevision(data.revision)
       setServers(previous=>JSON.stringify(previous)===JSON.stringify(snapshot)?data.servers:previous)
       setConflict(false)

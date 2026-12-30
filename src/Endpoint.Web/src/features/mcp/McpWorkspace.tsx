@@ -1,3 +1,4 @@
+import { useActiveWorkspaceId } from '../organization/account-workspaces'
 import { useEffect, useRef, useState } from 'react'
 import { Braces, ChevronRight, CircleHelp, Database, Plus, Save, Trash2, Unplug, X } from 'lucide-react'
 import type { Theme } from '../../types/workspace'
@@ -7,10 +8,11 @@ import { useMcpServers } from './useMcpServers'
 import { McpInspector } from './McpInspector'
 import './mcp.css'
 type ConfirmAction='delete'|'reload'
-export function McpWorkspace({demoMode,publicDemo,visible,showSidebar,showProtocol,networkReady,theme,onDirtyChange}:{
+export function McpWorkspace({demoMode,publicDemo,visible,showSidebar,showProtocol,networkReady,theme,onDirtyChange,onBusyChange}:{
   demoMode:boolean;publicDemo:boolean;visible:boolean;showSidebar:boolean;showProtocol:boolean;networkReady:boolean;theme:Theme
-  onDirtyChange:(dirty:boolean)=>void
+  onDirtyChange:(dirty:boolean)=>void;onBusyChange:(busy:boolean)=>void
 }){
+  const workspaceId = useActiveWorkspaceId()
   const store=useMcpServers(demoMode,visible)
   const [selectedId,setSelectedId]=useState('')
   const [connection,setConnection]=useState<McpConnection>()
@@ -22,7 +24,8 @@ export function McpWorkspace({demoMode,publicDemo,visible,showSidebar,showProtoc
   const selected=store.servers.find(s=>s.id===selectedId)??store.servers[0]
   const sessionRef=useRef<string|null>(null)
   useEffect(()=>{onDirtyChange(store.dirty)},[store.dirty,onDirtyChange])
-  useEffect(()=>()=>{if(sessionRef.current)void disconnectServer(sessionRef.current).catch(()=>{})},[])
+  useEffect(()=>{onBusyChange(store.saving||!!working||operationBusy)},[store.saving,working,operationBusy,onBusyChange])
+  useEffect(()=>()=>{if(sessionRef.current)void disconnectServer(sessionRef.current,workspaceId).catch(()=>{})},[])
   useEffect(()=>{
     if(!confirmation)return
     const dismiss=(event:KeyboardEvent)=>{if(event.key==='Escape')setConfirmation(null)}
@@ -63,7 +66,7 @@ export function McpWorkspace({demoMode,publicDemo,visible,showSidebar,showProtoc
     if(!canConnect||!selected)return
     setWorking('Connecting');setError('')
     try{
-      const info=await connectServer(selected.id)
+      const info=await connectServer(selected.id,workspaceId)
       sessionRef.current=info.connectionId;setConnection(info);setConnectedId(selected.id)
     }catch(cause){setError(cause instanceof Error?cause.message:'Connection failed.')}
     finally{setWorking('')}
@@ -71,7 +74,7 @@ export function McpWorkspace({demoMode,publicDemo,visible,showSidebar,showProtoc
   async function disconnect(){
     if(!connection||working||operationBusy)return
     setWorking('Disconnecting');setError('')
-    try{await disconnectServer(connection.connectionId);sessionRef.current=null;setConnection(undefined);setConnectedId('')}
+    try{await disconnectServer(connection.connectionId,workspaceId);sessionRef.current=null;setConnection(undefined);setConnectedId('')}
     catch(cause){
       const status=(cause as {status?:number})?.status
       if(status===404||status===410){sessionRef.current=null;setConnection(undefined);setConnectedId('')}
