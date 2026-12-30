@@ -152,8 +152,10 @@ jobs:
             flags=(--latest)
           fi
           if ! gh release view "$RELEASE_TAG" --json tagName,isDraft,body,assets > /tmp/endpoint-release.json 2>/dev/null; then
+            draft_flags=(--latest=false)
+            if [[ "$APP_VERSION" == *-* ]]; then draft_flags+=(--prerelease); fi
             gh release create "$RELEASE_TAG" --verify-tag --draft --title "Endpoint $RELEASE_TAG" \
-              --generate-notes --notes "$marker" "${flags[@]}"
+              --generate-notes --notes "$marker" "${draft_flags[@]}"
             gh release view "$RELEASE_TAG" --json tagName,isDraft,body,assets > /tmp/endpoint-release.json
           fi
           # Never modify an unrelated existing release or replace an asset.
