@@ -131,7 +131,8 @@ public sealed partial class WorkspaceInterchange
             var url = SanitizeUrl(request.Url, warnings, out var urlQuery);
             var query = MergeQuery(urlQuery, request.Query ?? [], warnings);
             var headers = (request.Headers ?? []).Select(h => SafeExportHeader(h, warnings)).ToArray();
-            var body = SanitizeBody(request.Body, warnings);
+            var body = request.Language == "graphql" ? null : SanitizeBody(request.Body, warnings);
+            if (request.Language == "graphql") warnings.Add("GraphQL operation bodies were omitted because their inline secrets cannot be reliably identified.");
             var exported = new JsonObject
             {
                 ["method"] = request.Method.ToUpperInvariant(),

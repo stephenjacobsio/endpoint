@@ -95,6 +95,25 @@ try
     throw new Exception("Invalid auth passed validation.");
 }
 catch (WorkspaceValidationException) { }
+
+// GraphQL is a private editable body mode. Export must omit arbitrary inline literals
+// and incomplete variable text rather than trying to infer sensitive GraphQL values.
+var graph = metadata with { Method = "POST", Language = "graphql", Body = JsonSerializer.Serialize(new { query = "mutation { edit(value: \"unit-test-graphql-secret\") }", variables = "{", operationName = "" }) };
+var graphDocument = document with { Requests = [graph] };
+var graphRoundTrip = JsonSerializer.Deserialize<WorkspaceDocument>(WorkspaceValidation.ValidateAndSerialize(graphDocument), WorkspaceValidation.JsonOptions)!;
+Check(graphRoundTrip.Requests.Single().Language == "graphql" && graphRoundTrip.Requests.Single().Body == graph.Body, "GraphQL drafts must round-trip intact.");
+foreach (string format in new[] { "postman", "openapi" })
+{
+    var exported = new WorkspaceInterchange().Export(format, graphDocument);
+    Check(!exported.Document.Contains("unit-test-graphql-secret", StringComparison.Ordinal), "GraphQL export must omit body secrets.");
+    Check(exported.Warnings.Any(w => w.Contains("GraphQL", StringComparison.Ordinal)), "GraphQL export must disclose omitted operation.");
+}
+try
+{
+    WorkspaceValidation.ValidateAndSerialize(graphDocument with { Requests = [graph with { Method = "GET" }] });
+    throw new Exception("GraphQL draft incorrectly accepted GET.");
+}
+catch (WorkspaceValidationException) { }
 var legacy = metadata with { Auth = null, Description = null, Assertions = null };
 var legacyJson = JsonSerializer.Serialize(legacy, WorkspaceValidation.JsonOptions);
 Check(!legacyJson.Contains("\"auth\"") && !legacyJson.Contains("\"assertions\""), "Legacy optional fields remain omitted.");

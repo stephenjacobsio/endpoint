@@ -20,14 +20,14 @@ Use the official MCP C# SDK for Streamable HTTP. Save encrypted owner server con
 ## 6 — Distribution (current)
 Image-only Compose installation, versioned Linux amd64/arm64 Docker Hub release automation, and a clean-install CI test of the production image including owner, database and key persistence after container recreation. Publish only after review, successful tests and maintainer authorization.
 
-## 7 — GraphQL workspace (post-MVP)
-Add a GraphQL query and mutation editor with variables, schema introspection, and response inspection. Reuse the secure REST transport policy, authentication, timeouts and response bounds where appropriate. This is planned after MVP distribution; no GraphQL functionality is included in the current release.
+## 7 — GraphQL workspace (implemented)
+Add a GraphQL query and mutation editor with variables, schema introspection, and response inspection. Reuse the secure REST transport policy, authentication, timeouts and response bounds where appropriate. Queries, mutations, variables, optional operation names and explicit schema introspection are supported on self-hosted installations. Future work includes subscriptions and schema-aware autocomplete.
 
 ## 8 — Postman benchmark: request workbench (in review)
 The authenticated Postman workspace audit identified a rich request editor, auth types, format-aware bodies, collection management, scripts, test execution, code snippets, and an optional stacked layout as the most important everyday workflows. Endpoint adds common explicit auth, bulk edit, tests, request notes, real request cancellation, duplicate requests, safe code generation, ordered bounded collection runs, and selectable layout. Keep Endpoint's restrained dark/light identity and blank workspace start; preserve private storage, outbound allowlists and public demo restrictions.
 
 ## Remaining parity milestones
-- HTTP body modes: URL-encoded and multipart forms, streamed binary uploads; GraphQL query & variable editor and schema exploration.
+- HTTP body modes: URL-encoded and multipart forms, streamed binary uploads; additional GraphQL schema exploration and subscriptions.
 - Import: cURL, Postman environments, improved collection auth inheritance and safe metadata conversion.
 - Testing: data-driven iterations and repeatable multi-request runs, richer test result exports, explicit pre-request/after-response scripts only in a resource-bounded, network-denying sandbox; never execute imported scripts automatically.
 - Auth: OAuth 2.0 token flows, additional protocols and a secret vault; ensure credential boundaries across redirects.

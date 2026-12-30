@@ -84,6 +84,12 @@ ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS=api.home:8081,host.docker.internal:5000
 
 Inside Docker, `localhost` refers to Endpoint's container, not the host machine. On Linux, configure a host-gateway mapping or a dedicated Docker network if needed. Do not expose a database or management service simply to make it reachable.
 
+## GraphQL requests
+
+In a request, choose **Body → GraphQL**. Enter the actual GraphQL endpoint URL. Write a query or mutation, optional JSON object variables, and an operation name when the document contains multiple operations. Endpoint sends a JSON HTTP POST envelope using the same authenticated HTTP transport, environment variables, timeouts and response limits as other requests. The query and variables have separate syntax-highlighted editors. Save the request to keep its GraphQL draft scoped to the current workspace.
+
+Click **Inspect schema** to explicitly send an introspection query using the same URL and authorization. The actual response appears in the response inspector without changing your draft or running request assertions. GraphQL errors can accompany HTTP 200 responses; inspect the response data and errors. GraphQL subscriptions, automatic schema completion, and GraphQL-specific import/export are not supported. Sanitized exports omit GraphQL bodies because operation text may contain inline credentials. The public Render demo supports saving GraphQL configurations, but live GraphQL execution requires self-hosting.
+
 ## Organize your workspace
 
 Use the header workspace selector to switch between named workspaces. Create a new workspace using **+**, rename it with the pencil, or delete it with the trash icon. Save drafts before switching; unsaved changes require explicit discard confirmation. Collections, requests, environments, REST history and MCP servers, connections and logs are scoped to each workspace. All new accounts and workspaces start empty, with no example collections, requests, environments or MCP server configurations. Existing account data migrates into a **Default workspace** without losing saved drafts or history. Deleting a workspace permanently removes its records; keep at least one workspace. Each browser tab retains its selected workspace across reloads.
@@ -166,6 +172,6 @@ Endpoint’s unrestricted self-hosted mode is for your trusted host or private L
 
 REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Saved workspace drafts, variables and MCP server configurations (including custom header values) are encrypted in PostgreSQL using ASP.NET Data Protection. Protect access to both the database and the persistent key volume (keys themselves rely on local filesystem/volume permissions). Live REST/MCP response bodies, tool arguments and runner payloads remain in memory and are not stored in history. MCP protocol history retains at most 100 metadata-only entries from the last 30 days. Do not enter credentials in a URL or share sensitive responses or exports. Only test systems you are authorized to use.
 
-MCP uses the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/). See [ROADMAP.md](ROADMAP.md) for distribution and upcoming GraphQL work.
+MCP uses the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/). See [ROADMAP.md](ROADMAP.md) for distribution and future GraphQL enhancements.
 
 MIT license.

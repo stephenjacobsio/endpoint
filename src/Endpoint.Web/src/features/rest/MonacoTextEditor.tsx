@@ -20,7 +20,20 @@ monaco.editor.defineTheme('endpoint-light',{base:'vs',inherit:true,rules:[],colo
   'editor.lineHighlightBackground':'#ECF0F7','editor.selectionBackground':'#E1DBFF',
 }})
 const editorTheme=(theme:Theme)=>theme==='dark'?'endpoint-dark':'endpoint-light'
-export type EditorLanguage = 'json' | 'plaintext' | 'xml' | 'html'
+export type EditorLanguage = 'json' | 'plaintext' | 'xml' | 'html' | 'graphql'
+monaco.languages.register({id:'graphql'})
+monaco.languages.setMonarchTokensProvider('graphql', {
+  tokenizer:{root:[
+    [/#.*$/, 'comment'],
+    [/\b(query|mutation|subscription|fragment|on|schema|type|input|enum|interface|union|scalar|directive|extend)\b/, 'keyword'],
+    [/\b(true|false|null)\b/, 'constant'],
+    [/\$[_A-Za-z][_0-9A-Za-z]*/, 'variable'],
+    [/@[_A-Za-z][_0-9A-Za-z]*/, 'annotation'],
+    [/"(?:[^"\\]|\\.)*"/, 'string'],
+    [/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/, 'number'],
+    [/[{}()[\]:!|=,]/, 'delimiter'],
+  ]},
+})
 export interface MonacoTextProps {
   value:string; language:EditorLanguage; theme:Theme; label:string
   readOnly?:boolean; onChange?:(value:string)=>void
