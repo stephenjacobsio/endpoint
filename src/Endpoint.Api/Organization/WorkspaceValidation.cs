@@ -9,7 +9,7 @@ public static class WorkspaceValidation
     public const int MaxEnvironmentVariables = 65;
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HashSet<string> Methods = new(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"], StringComparer.Ordinal);
-    private static readonly HashSet<string> Languages = new(["json", "plaintext", "xml", "html"], StringComparer.Ordinal);
+    private static readonly HashSet<string> Languages = new(["json", "plaintext", "xml", "html", "graphql"], StringComparer.Ordinal);
 
     public static string ValidateAndSerialize(WorkspaceDocument? workspace)
     {
@@ -99,6 +99,7 @@ public static class WorkspaceValidation
                 throw Invalid("A request belongs to a missing folder or different collection.");
             if (request.Method is null || !Methods.Contains(request.Method) || request.Language is null || !Languages.Contains(request.Language))
                 throw Invalid("A request has an unsupported method or editor language.");
+            if (request.Language == "graphql" && request.Method != "POST") throw Invalid("GraphQL requests use HTTP POST.");
             ValidateText(request.Url, 4096, "Request URL");
             if (request.Body is not null && System.Text.Encoding.UTF8.GetByteCount(request.Body) > 64 * 1024)
                 throw Invalid("Request body exceeds 64 KiB.");

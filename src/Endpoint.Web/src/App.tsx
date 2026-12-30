@@ -25,6 +25,8 @@ import { buildEnvironment, environmentRows, resolveTemplate } from './features/r
 import { executeRequest, resolveRequestUrl } from './features/rest/rest-api'
 import type { KeyValue, RestRequest, RestResponse } from './features/rest/rest-api'
 import './features/rest/rest.css'
+import { GraphQlEditor } from './features/graphql/GraphQlEditor'
+import { graphQlPayload, graphQlRequest, readGraphQlDraft, writeGraphQlDraft } from './features/graphql/graphql-request'
 import { useWorkspace } from './features/organization/useWorkspace'
 import { WorkspaceTree } from './features/organization/WorkspaceTree'
 import { OrganizationDialog } from './features/organization/OrganizationDialog'
@@ -132,7 +134,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   const updateEnvironment=(change:Partial<NonNullable<typeof selectedEnvironment>>)=>organization.setDocument(old=>({...old,environments:old.environments.map(e=>e.id===env?{...e,...change}:e)}))
   let resolvedUrl=''
   let requestDiagnostic=''
-  function buildRestRequest(preview=false,requestDraft:WorkspaceRequest=draft):RestRequest {
+  function buildRestRequest(preview=false,requestDraft:WorkspaceRequest=draft,introspection=false):RestRequest {
     if(!Number.isInteger(requestDraft.timeoutSeconds)||requestDraft.timeoutSeconds<1||requestDraft.timeoutSeconds>30)throw new Error('Timeout must be between 1 and 30 seconds.')
     const variables=buildEnvironment(environmentRows(selectedEnvironment?.baseUrl,selectedEnvironment?.variables))
     const resolve=(value:string)=>resolveTemplate(value,variables)
@@ -141,6 +143,12 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     const auth=applyRequestAuth(requestDraft.auth,resolvedHeaders,resolvedQuery,resolve,publicDemo)
     // Preview the URI without adding an authorization query value to the UI.
     const url=resolveRequestUrl(resolve(requestDraft.url),preview?resolvedQuery:auth.query)
+    if(requestDraft.language==='graphql'){
+      const request:RestRequest={method:'POST',url,headers:auth.headers,body:null,timeoutSeconds:requestDraft.timeoutSeconds}
+      if(preview)return request
+      if(publicDemo)throw new Error('GraphQL execution requires self-hosting Endpoint.')
+      return graphQlRequest(request,graphQlPayload(readGraphQlDraft(requestDraft.body),resolve,introspection))
+    }
     const body=['GET','HEAD'].includes(requestDraft.method)?null:requestDraft.body?resolve(requestDraft.body):null
     const contentTypes={json:'application/json',plaintext:'text/plain',xml:'application/xml',html:'text/html'}
     if(body!==null&&!auth.headers.some(h=>h.key.toLowerCase()==='content-type')){
@@ -150,13 +158,13 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   }
   let codeRequest:RestRequest|undefined
   try{if(draft.id){resolvedUrl=buildRestRequest(true).url;codeRequest=buildRestRequest()}}catch(cause){requestDiagnostic=cause instanceof Error?cause.message:'Invalid request.'}
-  async function sendRequest(){
+  async function sendRequest(introspection=false){
     if(!canExecute||controllers.current.has(draft.id)||!draft.id)return
     const id=draft.id
     const controller=new AbortController()
     controllers.current.set(id,controller)
     setExecutions(old=>({...old,[id]:{pending:true}}))
-    try { const response=await executeRequest(buildRestRequest(),workspaceId,controller.signal);if(!controller.signal.aborted){setExecutions(old=>({...old,[id]:{response,testResults:evaluateAssertions(draft.assertions??[],response)}}));setHistoryRefresh(n=>n+1)} }
+    try { const response=await executeRequest(buildRestRequest(false,draft,introspection),workspaceId,controller.signal);if(!controller.signal.aborted){setExecutions(old=>({...old,[id]:{response,testResults:introspection?undefined:evaluateAssertions(draft.assertions??[],response)}}));setHistoryRefresh(n=>n+1)} }
     catch(cause){setExecutions(old=>({...old,[id]:controller.signal.aborted?{cancelled:true}:{error:cause instanceof Error?cause.message:'Request failed.'}}))}
     finally{controllers.current.delete(id);if(controller.signal.aborted)setExecutions(old=>({...old,[id]:{cancelled:true}}))}
 
@@ -316,10 +324,10 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
           <div className="request-tabs">{tabs.map(id=>{const r=requests.find(item=>item.id===id);if(!r)return null;return <div key={id} className={'request-tab '+(id===active?'active':'')}><button className="tab-title" title={r.name+" · double-click to rename"} onClick={()=>openRequest(id)} onDoubleClick={()=>{openRequest(id);setRenaming(id)}}><span className={'method method-'+r.method}>{methodText(r.method)}</span><span>{r.name}</span></button><button className="tab-close" aria-label={'Close '+r.name} onClick={()=>closeTab(id)}><X size={13}/></button></div>})}<button className="add-tab" aria-label="New request tab" title="New request tab" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={17}/></button></div>
           {!draft.id||tabs.length===0||organization.loading?<div className="main-empty"><Globe2 size={36}/><h2>{organization.loading?"Loading workspace…":"No request open"}</h2><p>Open a request from your collection or create a draft.</p><button className="primary" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={15}/>New request</button></div>:<>
             <div className="request-header"><div className="request-eyebrow"><RequestName key={draft.id} name={draft.name} editing={renaming===draft.id} onEdit={()=>setRenaming(draft.id)} onSave={name=>{updateDraft({name});setRenaming(null)}} onCancel={()=>setRenaming(null)}/><span className="draft-badge">{demoMode?"DEMO DRAFT":organization.dirty?"UNSAVED":"SAVED"}</span></div><div className="address-row">
-                <select aria-label="HTTP method" value={draft.method} className={'method-select method-'+draft.method} onChange={e=>updateDraft({method:e.target.value as Method})}>{methods.map(m=><option key={m}>{m}</option>)}</select>
+                <select aria-label="HTTP method" value={draft.method} disabled={draft.language==='graphql'} className={'method-select method-'+draft.method} onChange={e=>updateDraft({method:e.target.value as Method})}>{methods.map(m=><option key={m}>{m}</option>)}</select>
                 <input aria-label="Request URL" maxLength={4096} placeholder="Enter an HTTP request URL" value={draft.url} onChange={e=>updateDraft({url:e.target.value})}/>
-              <button className="send-button" disabled={!canExecute&&!execution?.pending} title={execution?.pending?'Cancel request':demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request (Ctrl/Cmd+Enter)'} onClick={()=>execution?.pending?controllers.current.get(draft.id)?.abort():void sendRequest()}>{execution?.pending?'Cancel':'Send'} {execution?.pending?<X size={16}/>:<ArrowRight size={16}/>}</button></div>
-              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title="Open runner (Ctrl/Cmd+Shift+Enter)" onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} onClick={()=>setLayout(layout==="side"?"stacked":"side")}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?'REST execution ready':'Backend unavailable'}</span></div>
+              <button className="send-button" disabled={(!canExecute||publicDemo&&draft.language==='graphql')&&!execution?.pending} title={publicDemo&&draft.language==='graphql'?'GraphQL execution requires self-hosting Endpoint':execution?.pending?'Cancel request':demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request (Ctrl/Cmd+Enter)'} onClick={()=>execution?.pending?controllers.current.get(draft.id)?.abort():void sendRequest()}>{execution?.pending?'Cancel':'Send'} {execution?.pending?<X size={16}/>:<ArrowRight size={16}/>}</button></div>
+              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title="Open runner (Ctrl/Cmd+Shift+Enter)" onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} onClick={()=>setLayout(layout==="side"?"stacked":"side")}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?'REST execution ready':'Backend unavailable'}</span></div>
             </div>
             <div className={"editor-split "+(layout==="stacked"?"stacked":"")} style={layout==="stacked"?{gridTemplateRows:`minmax(130px,${split}fr) 7px minmax(130px,${100-split}fr)`}:{gridTemplateColumns:`minmax(280px,${split}fr) 7px minmax(300px,${100-split}fr)`}}>
               <section className="editor-pane request-pane">
@@ -327,9 +335,19 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
                 <nav className="section-tabs" aria-label="Request configuration">{requestSections.map(s=><button key={s} className={requestSection===s?'active':''} onClick={()=>setRequestSection(s)}>{s}{s==='Params'&&<small>{query.filter(q=>q.enabled).length}</small>}</button>)}</nav>
                 {requestSection==='Params'&&<KeyValueEditor key={draft.id+'params'} kind="parameter" title="Query parameters" rows={query} onChange={setQuery} help="Enabled query parameters are appended to the resolved URL."/>}
                 {requestSection==='Headers'&&<KeyValueEditor key={draft.id+'headers'} kind="header" title="Request headers" rows={headers} onChange={setHeaders} help="Enabled headers are sent with your request; workspace exports sanitize credentials."/>}
-                {requestSection==='Body'&&<div className="pane-content body-editor-content"><div className="subheading"><b>Request body</b><label className="body-language">Syntax <select aria-label="Request body language" value={draft.language} onChange={e=>updateDraft({language:e.target.value as EditorLanguage})}><option value="json">JSON</option><option value="plaintext">Text</option><option value="xml">XML</option><option value="html">HTML</option></select></label></div>
+                {requestSection==='Body'&&<div className="pane-content body-editor-content"><div className="subheading"><b>Request body</b><label className="body-language">Syntax <select aria-label="Request body language" value={draft.language} onChange={e=>{
+                  const language=e.target.value as EditorLanguage
+                  if(language==='graphql'){
+                    const graph=readGraphQlDraft(draft.body)
+                    if(draft.body&&!graph.query&&!graph.variables&&!graph.operationName&&!window.confirm('Replace the existing body with an empty GraphQL operation?'))return
+                    updateDraft({language,method:'POST',body:writeGraphQlDraft(graph)})
+                  }
+                  else if(draft.language==='graphql'){const graph=readGraphQlDraft(draft.body);let body=draft.body;try{body=JSON.stringify({query:graph.query,variables:graph.variables.trim()?JSON.parse(graph.variables):{},...(graph.operationName?{operationName:graph.operationName}:{})},null,2)}catch{/* preserve draft if incomplete */}updateDraft({language,body})}
+                  else updateDraft({language})
+                }}><option value="json">JSON</option><option value="plaintext">Text</option><option value="xml">XML</option><option value="html">HTML</option><option value="graphql">GraphQL</option></select></label></div>
+                {draft.language==='graphql'?<GraphQlEditor key={draft.id} body={draft.body} theme={theme} onChange={body=>updateDraft({body})} onIntrospect={()=>void sendRequest(true)} disabled={!canExecute||execution?.pending===true||!!runner||!!collectionRun} publicDemo={publicDemo}/>:<>
                 <LazyEditor key={draft.id} label="Request body" value={draft.body??''} theme={theme} language={draft.language} onChange={body=>updateDraft({body})}/>
-                <p className="help-text">Diagnostics are advisory. Send intentionally invalid JSON if needed. GET and HEAD requests do not include a body. Ctrl/Cmd+Enter sends; Ctrl/Cmd+Shift+Enter opens the runner.</p></div>}
+                <p className="help-text">Diagnostics are advisory. Send intentionally invalid JSON if needed. GET and HEAD requests do not include a body. Ctrl/Cmd+Enter sends; Ctrl/Cmd+Shift+Enter opens the runner.</p></>}</div>}
 
                 {requestSection==='Auth'&&<AuthEditor key={draft.id} auth={draft.auth} publicDemo={publicDemo||demoMode} onChange={auth=>updateDraft({auth})}/>}
                 {requestSection==='Tests'&&<AssertionEditor key={draft.id} assertions={draft.assertions??[]} onChange={assertions=>updateDraft({assertions})}/>}

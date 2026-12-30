@@ -69,6 +69,9 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
       </dl>
       <h3>Send a request with a body</h3>
       <p>Select the method and body format required by the target API. Enter the actual payload defined by the service, and review the content type and optional auth before sending. Endpoint never preloads a sample request or fabricates a response.</p>
+      <h3>GraphQL queries and mutations</h3>
+      <p>Choose GraphQL in the Body syntax selector. Enter your actual GraphQL endpoint URL, then write a query or mutation, JSON variables (optional, must be an object), and operation name if needed. Endpoint uses HTTP POST and the JSON GraphQL envelope. Configure authorization in request headers or the Auth tab and save the request in your collection.</p>
+      <p>Inspect schema sends an explicit introspection query, without replacing the draft or running its assertions. Its results appear in the normal response viewer. Some servers disable introspection, which is reported as their actual response. A GraphQL response can contain errors alongside data even with HTTP 200. Subscriptions and automatic schema completion are not supported. Live execution is self-hosted only; public demo users can configure drafts. GraphQL bodies are omitted from exports to avoid leaking inline secrets.</p>
       <h3>Read your response</h3>
       <p><strong>Pretty</strong> displays formatted data; <strong>Raw</strong> shows the response text; <strong>Preview</strong> presents supported data without executing HTML or scripts; <strong>Headers</strong> lists response headers. Status, timing, size and errors help diagnose the request. Copy or download the bounded response text. Use the layout button to stack the request and response panels or place them side by side. Cancel stops local waiting; it does not undo an operation on the server.</p>
       <div className="docs-shortcut"><span>Send request</span><kbd>Ctrl / Cmd + Enter</kbd></div>

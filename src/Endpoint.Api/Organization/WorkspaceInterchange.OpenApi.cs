@@ -231,7 +231,8 @@ public sealed partial class WorkspaceInterchange
                 ["servers"] = new JsonArray(new JsonObject { ["url"] = server }),
                 ["responses"] = new JsonObject { ["default"] = new JsonObject { ["description"] = "Response" } }
             };
-            var body = SanitizeBody(request.Body, warnings);
+            var body = request.Language == "graphql" ? null : SanitizeBody(request.Body, warnings);
+            if (request.Language == "graphql") warnings.Add("GraphQL operation bodies were omitted because their inline secrets cannot be reliably identified.");
             if (body is not null && method is not ("get" or "head"))
                 operation["requestBody"] = new JsonObject { ["content"] = new JsonObject
                     { ["application/json"] = new JsonObject { ["example"] = JsonNode.Parse(body) } } };
