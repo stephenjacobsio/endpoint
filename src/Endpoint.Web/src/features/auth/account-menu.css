@@ -1,0 +1,11 @@
+.account-menu { position: relative; flex-shrink: 0; }
+.account-trigger { cursor: pointer; }
+.account-trigger:hover, .account-trigger[aria-expanded="true"] { outline: 1px solid var(--accent); }
+.account-dropdown { position: absolute; top: calc(100% + 10px); right: 0; z-index: 25; width: 210px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 25px var(--shadow); padding: 5px; }
+.account-details { padding: 10px 9px; border-bottom: 1px solid var(--line); }
+.account-details span, .account-details strong { display: block; }
+.account-details span { font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+.account-details strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--strong); font-size: 12px; font-weight: 650; }
+.account-logout { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; color: var(--text); padding: 9px; border-radius: 5px; margin-top: 4px; font-size: 12px; }
+.account-logout:hover { background: var(--hover); }
+.account-logout:disabled { opacity: .5; }
