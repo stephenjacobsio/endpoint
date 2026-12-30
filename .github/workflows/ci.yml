@@ -3,6 +3,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: "0.0.0-dev"
 permissions:
   contents: read
 jobs:
@@ -28,8 +34,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - run: python3 .github/scripts/test_release.py
       - run: dotnet restore Endpoint.slnx
-      - run: dotnet build Endpoint.slnx --no-restore -c Release
+      - run: dotnet build Endpoint.slnx --no-restore -c Release -p:Version="$APP_VERSION"
+        env:
+          APP_VERSION: ${{ inputs.version || '0.0.0-dev' }}
       - name: Database and API smoke test
         run: |
           start_api() {
@@ -75,12 +84,16 @@ jobs:
           cache-dependency-path: src/Endpoint.Web/package-lock.json
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_APP_VERSION: ${{ inputs.version || '0.0.0-dev' }}
       - run: npm run test
   container:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t endpoint:ci .
+      - run: docker build --build-arg APP_VERSION="$APP_VERSION" -t endpoint:ci .
+        env:
+          APP_VERSION: ${{ inputs.version || '0.0.0-dev' }}
       - run: POSTGRES_PASSWORD=test-only docker compose config -q
       - uses: actions/setup-node@v4
         with:
@@ -88,4 +101,5 @@ jobs:
       - name: Clean-install release image smoke test
         env:
           ENDPOINT_IMAGE: endpoint:ci
+          APP_VERSION: ${{ inputs.version || '0.0.0-dev' }}
         run: node tests/compose-smoke.mjs

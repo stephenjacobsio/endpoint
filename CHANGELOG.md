@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Simplify GitHub Flow and tag-triggered, verified multi-architecture distribution.
+- Derive released build versions and OCI metadata from Git tags; support stable aliases and release candidates.
+
 ## 0.1.0 — Foundation
 - Desktop-first REST and MCP application shell.
 - Dark and light themes, local settings, and live health state.
@@ -41,7 +45,7 @@
 - Production image clean-install and container-recreation smoke tests in CI.
 - Manual, reviewed multi-architecture Docker Hub release workflow; no automatic publication from pull requests.
 
-## 0.6.1 — Simpler Compose
+## 0.6.1 (unreleased changes) — Simpler Compose
 - App port mapping defaults to all host interfaces for trusted LAN access; PostgreSQL remains unexposed.
 - Removed redundant Compose server URL configuration; the production image already sets it.
 - Preserved health checks, restart policy, database/encryption key volumes, owner authentication, outbound policy and configurable host port.

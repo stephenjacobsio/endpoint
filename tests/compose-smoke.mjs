@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -19,7 +19,7 @@ const image = process.env.ENDPOINT_IMAGE
 assert.ok(image, 'Set ENDPOINT_IMAGE to an already available Endpoint image.')
 // Read the version from the repository for an independent expected value; no source is
 // copied into the installation itself. A wrong image/tag must fail even if it is healthy.
-const expectedVersion = JSON.parse(readFileSync(new URL('../src/Endpoint.Web/package.json', import.meta.url), 'utf8')).version
+const expectedVersion = process.env.APP_VERSION || '0.0.0-dev'
 assert.match(expectedVersion, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, 'Repository package version must be valid.')
 const project = 'endpoint-smoke-' + randomBytes(6).toString('hex')
 const databasePassword = randomBytes(24).toString('hex')

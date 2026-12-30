@@ -1,61 +1,57 @@
-name: Docker release
-run-name: Docker release ${{ inputs.version }}
-
-# Publishing is opt-in. Merging this workflow does not publish an image.
+name: Release
+run-name: Release ${{ github.ref_name }}
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to publish (must match Endpoint.Api.csproj, e.g. v0.6.1)'
-        required: true
-        default: v0.6.1
-        type: string
-
+  push:
+    tags: ['v*']
 permissions:
   contents: read
-
 concurrency:
   group: endpoint-release
   cancel-in-progress: false
 
 jobs:
-  publish-image:
-    if: github.ref == 'refs/heads/main'
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      revision: ${{ steps.version.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate SemVer and main ancestry
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version=$(python3 .github/scripts/release.py validate)
+          revision=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$revision" origin/main
+          printf 'version=%s\nrevision=%s\n' "$version" "$revision" >> "$GITHUB_OUTPUT"
+
+  # The same validation is used by PRs; tagged releases do not bypass it.
+  test:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+
+  publish:
+    needs: [validate, test]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
-      digest: ${{ steps.push.outputs.digest }}
+      digest: ${{ steps.verify.outputs.digest }}
     env:
-      RELEASE_VERSION: ${{ inputs.version }}
+      APP_VERSION: ${{ needs.validate.outputs.version }}
+      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_SHA: ${{ needs.validate.outputs.revision }}
       DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
-      CANDIDATE_IMAGE: endpoint:ci
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate release version and destination
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          import xml.etree.ElementTree as ET
-
-          version = os.environ["RELEASE_VERSION"]
-          project_version = ET.parse("src/Endpoint.Api/Endpoint.Api.csproj").findtext("./PropertyGroup/Version")
-          image = os.environ["DOCKERHUB_IMAGE"]
-          with open("src/Endpoint.Web/package.json") as file:
-              package_version = json.load(file)["version"]
-          with open("src/Endpoint.Web/package-lock.json") as file:
-              lock = json.load(file)
-          source_versions = (project_version, package_version, lock["version"], lock["packages"][""]["version"])
-          if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version) or any(
-              version != f"v{source_version}" for source_version in source_versions
-          ):
-              raise SystemExit("Release version must match the API, web package, and npm lockfile.")
-          if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*/[a-z0-9]+(?:[._-][a-z0-9]+)*", image):
-              raise SystemExit("Set DOCKERHUB_IMAGE to namespace/repository in repository variables.")
-          PY
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -63,146 +59,113 @@ jobs:
         with:
           platforms: arm64
       - uses: docker/setup-buildx-action@v4
-      - name: Build local candidate
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: ${{ env.CANDIDATE_IMAGE }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.RELEASE_VERSION }}
-      - name: Verify clean image-only installation
-        env:
-          ENDPOINT_IMAGE: ${{ env.CANDIDATE_IMAGE }}
-        run: node tests/compose-smoke.mjs
-      # Enable immutable version tags in Docker Hub as an additional safeguard
-      # against races with publishers outside this workflow.
-      - name: Refuse to overwrite an existing Docker Hub version
-        # The repository must be public. Check anonymously; push credentials are
-        # only provided to Docker's supported login/build actions.
+      - name: Check whether exact image is already published
+        id: existing
         run: |
-          python3 - <<'PY'
-          import http.client
-          import json
-          import os
-          import urllib.parse
-
-          image = os.environ["DOCKERHUB_IMAGE"]
-          version = os.environ["RELEASE_VERSION"]
-          query = urllib.parse.urlencode({"service": "registry.docker.io", "scope": f"repository:{image}:pull"})
-          try:
-              auth = http.client.HTTPSConnection("auth.docker.io", timeout=15)
-              auth.request("GET", f"/token?{query}")
-              response = auth.getresponse()
-              if response.status != 200:
-                  raise SystemExit(f"Docker Hub token request failed (HTTP {response.status}).")
-              token_response = json.loads(response.read())
-              token = token_response.get("token") or token_response.get("access_token")
-              if not isinstance(token, str) or not token:
-                  raise ValueError("Invalid Docker Hub token response")
-              auth.close()
-
-              registry = http.client.HTTPSConnection("registry-1.docker.io", timeout=15)
-              registry.request("HEAD", f"/v2/{image}/manifests/{version}", headers={
-                  "Authorization": f"Bearer {token}",
-                  "Accept": ", ".join((
-                      "application/vnd.oci.image.index.v1+json",
-                      "application/vnd.oci.image.manifest.v1+json",
-                      "application/vnd.docker.distribution.manifest.list.v2+json",
-                      "application/vnd.docker.distribution.manifest.v2+json",
-                  )),
-              })
-              status = registry.getresponse().status
-              registry.close()
-          except (OSError, http.client.HTTPException, ValueError, KeyError, AttributeError):
-              raise SystemExit("Could not verify Docker Hub tag availability; publishing stopped.")
-          if status == 200:
-              raise SystemExit("This version already exists on Docker Hub. Pick a new release version.")
-          if status != 404:
-              raise SystemExit(f"Could not verify Docker Hub tag availability (HTTP {status}).")
-          print("Version is not present on Docker Hub.")
-          PY
-      - name: Sign in to Docker Hub
+          digest=$(python3 .github/scripts/release.py existing)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Sign in for publishing
+        if: steps.existing.outputs.digest == ''
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build and publish versioned images
-        id: push
+      - name: Publish exact multi-platform image
+        if: steps.existing.outputs.digest == ''
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ env.DOCKERHUB_IMAGE }}:${{ env.RELEASE_VERSION }}
+          tags: ${{ env.DOCKERHUB_IMAGE }}:${{ env.APP_VERSION }}
+          build-args: APP_VERSION=${{ env.APP_VERSION }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.RELEASE_VERSION }}
-  verify-published-image:
-    needs: publish-image
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      ENDPOINT_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}:${{ inputs.version }}
-      PUBLISHED_DIGEST: ${{ needs.publish-image.outputs.digest }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      # Job-level env cannot use runner.temp. Export a fresh Docker config for
-      # every subsequent step, ensuring the public pull uses no saved credentials.
-      - name: Use anonymous Docker configuration
+            org.opencontainers.image.revision=${{ env.RELEASE_SHA }}
+            org.opencontainers.image.version=${{ env.APP_VERSION }}
+            org.opencontainers.image.description=Self-hosted REST and MCP developer workspace
+            org.opencontainers.image.licenses=MIT
+      - name: Verify exact public image and clean install
+        id: verify
         run: |
-          mkdir -p "$RUNNER_TEMP/endpoint-anonymous-docker"
-          echo "DOCKER_CONFIG=$RUNNER_TEMP/endpoint-anonymous-docker" >> "$GITHUB_ENV"
-      - name: Verify exact public image manifest and pull
-        run: |
-          test -n "$PUBLISHED_DIGEST"
-          test "$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$ENDPOINT_IMAGE")" = "$PUBLISHED_DIGEST"
-          docker buildx imagetools inspect --raw "$ENDPOINT_IMAGE" > /tmp/endpoint-manifest.json
-          jq -e '
-            [.manifests[] | select(.platform.os == "linux") | .platform.architecture] |
-            (index("amd64") != null and index("arm64") != null)
-          ' /tmp/endpoint-manifest.json
+          export DOCKER_CONFIG="$(mktemp -d)"
+          digest=$(python3 .github/scripts/release.py verify)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          export ENDPOINT_IMAGE="$DOCKERHUB_IMAGE:$APP_VERSION"
           docker pull --platform linux/amd64 "$ENDPOINT_IMAGE"
-          test "$(docker image inspect "$ENDPOINT_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA"
-      - name: Smoke test the exact published image
-        run: node tests/compose-smoke.mjs
-      - name: Report publication validation failure
-        if: failure()
-        run: |
-          echo "::error::The versioned tag has been published, but public pull or clean-install verification failed. No GitHub release was created. Re-run only failed jobs for transient failures; if a code fix is needed, increment the version rather than overwrite the published tag."
+          test "$(docker image inspect "$ENDPOINT_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$RELEASE_SHA"
+          node tests/compose-smoke.mjs
 
-  release-bundle:
-    needs: verify-published-image
+  release:
+    needs: [validate, publish]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
-      RELEASE_VERSION: ${{ inputs.version }}
-      DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
       GH_TOKEN: ${{ github.token }}
+      APP_VERSION: ${{ needs.validate.outputs.version }}
+      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_SHA: ${{ needs.validate.outputs.revision }}
+      DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Package image-only Compose installation
+      - uses: docker/setup-buildx-action@v4
+      - name: Plan monotonic aliases
+        id: aliases
+        run: |
+          test "$(python3 .github/scripts/release.py verify)" = "$DIGEST"
+          python3 .github/scripts/release.py aliases > /tmp/endpoint-aliases
+          echo "needed=$(test -s /tmp/endpoint-aliases && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        if: steps.aliases.outputs.needed == 'yes'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Promote only forward-moving stable aliases
+        if: steps.aliases.outputs.needed == 'yes'
+        run: |
+          while read -r alias; do
+            docker buildx imagetools create --tag "$DOCKERHUB_IMAGE:$alias" "$DOCKERHUB_IMAGE@$DIGEST"
+            actual=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$DOCKERHUB_IMAGE:$alias")
+            test "$actual" = "$DIGEST"
+          done < /tmp/endpoint-aliases
+      - name: Package version-pinned installation
         run: |
           mkdir -p release
           cp compose.release.yml release/compose.yml
           cp LICENSE release/LICENSE
           sed '/^[[:space:]#]*ENDPOINT_IMAGE=/d' .env.example > release/.env.example
-          printf '\nENDPOINT_IMAGE=%s:%s\n' "$DOCKERHUB_IMAGE" "$RELEASE_VERSION" >> release/.env.example
-          tar -czf "endpoint-${RELEASE_VERSION}-compose.tar.gz" -C release .
-      - name: Create draft release for review
+          printf '\nENDPOINT_IMAGE=%s:%s\n' "$DOCKERHUB_IMAGE" "$APP_VERSION" >> release/.env.example
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - -C release . | gzip -n > "endpoint-$RELEASE_TAG-compose.tar.gz"
+      - name: Publish GitHub release after Docker verification
         run: |
-          gh release create "$RELEASE_VERSION" "endpoint-${RELEASE_VERSION}-compose.tar.gz" \
-            --draft --target "$GITHUB_SHA" --title "Endpoint $RELEASE_VERSION" \
-            --notes "Docker image: ${DOCKERHUB_IMAGE}:${RELEASE_VERSION} (linux/amd64, linux/arm64). Extract the Compose bundle, copy .env.example to .env, replace the database password, and run docker compose up -d."
+          asset="endpoint-$RELEASE_TAG-compose.tar.gz"
+          marker="<!-- endpoint-release:$RELEASE_SHA:$DIGEST -->"
+          flags=(--latest=false)
+          if [[ "$APP_VERSION" == *-* ]]; then
+            flags+=(--prerelease)
+          elif [[ "$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$DOCKERHUB_IMAGE:latest")" == "$DIGEST" ]]; then
+            flags=(--latest)
+          fi
+          if ! gh release view "$RELEASE_TAG" --json tagName,isDraft,body,assets > /tmp/endpoint-release.json 2>/dev/null; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Endpoint $RELEASE_TAG" \
+              --generate-notes --notes "$marker" "${flags[@]}"
+            gh release view "$RELEASE_TAG" --json tagName,isDraft,body,assets > /tmp/endpoint-release.json
+          fi
+          # Never modify an unrelated existing release or replace an asset.
+          jq -e --arg tag "$RELEASE_TAG" --arg marker "$marker" '.tagName == $tag and (.body | contains($marker))' /tmp/endpoint-release.json
+          if jq -e --arg asset "$asset" 'any(.assets[]; .name == $asset)' /tmp/endpoint-release.json >/dev/null; then
+            mkdir -p /tmp/endpoint-release-verify
+            gh release download "$RELEASE_TAG" --pattern "$asset" --dir /tmp/endpoint-release-verify
+            cmp "$asset" "/tmp/endpoint-release-verify/$asset"
+          else
+            jq -e '.isDraft' /tmp/endpoint-release.json
+            gh release upload "$RELEASE_TAG" "$asset"
+          fi
+          if jq -e '.isDraft' /tmp/endpoint-release.json >/dev/null; then
+            gh release edit "$RELEASE_TAG" --draft=false "${flags[@]}"
+          fi

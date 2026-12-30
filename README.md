@@ -20,10 +20,10 @@ A self-hosted REST API and MCP developer workspace built with .NET 10, React, Ty
 
 ## Run locally with Docker (no source checkout)
 
-Install current Docker Desktop or Docker Engine 28.0+ with Docker Compose v2. Once a versioned release is published, download the matching `endpoint-v0.6.1-compose.tar.gz` archive from [GitHub Releases](https://github.com/stephenjacobsio/endpoint/releases). Place the archive in its own installation directory and run these commands **from that directory**:
+Install current Docker Desktop or Docker Engine 28.0+ with Docker Compose v2. Download the matching `endpoint-vX.Y.Z-compose.tar.gz` archive from [GitHub Releases](https://github.com/stephenjacobsio/endpoint/releases). Place the archive in its own installation directory and run these commands **from that directory**:
 
 ```bash
-tar -xzf endpoint-v0.6.1-compose.tar.gz
+tar -xzf endpoint-vX.Y.Z-compose.tar.gz
 cp .env.example .env
 # Edit .env: set a long random URL-safe POSTGRES_PASSWORD; keep the supplied versioned ENDPOINT_IMAGE.
 # For example, generate a password with: openssl rand -hex 24
@@ -96,6 +96,10 @@ Inspect negotiated capabilities, discovered tools and their JSON input schemas, 
 
 Connections are limited to three, expire after 15 minutes of inactivity, and close on disconnect, configuration changes or sign-out. Discovery, arguments, responses and operations are bounded. MCP uses Streamable HTTP (including server-sent event responses), not stdio or legacy standalone SSE connections. OAuth discovery, sampling and server-initiated callbacks are not enabled. Only connect to servers you trust and are authorized to use.
 
+## Architecture
+
+A React/TypeScript/Vite frontend uses same-origin ASP.NET Core endpoints. EF Core persists accounts, workspace documents, preferences and redacted history in PostgreSQL. The API handles controlled REST execution and MCP through the official SDK. The production Docker image includes the compiled frontend; local development uses independent API and Vite processes.
+
 ## Develop
 
 Requires the .NET 10 SDK, Node.js 24 and a reachable PostgreSQL database. The Compose database is internal to the stack and does not expose a host port. For direct development, use an existing local PostgreSQL instance or start a separate loopback-only development database:
@@ -106,6 +110,8 @@ docker run -d --name endpoint-dev-db \
   -e POSTGRES_DB=endpoint -e POSTGRES_USER=endpoint -e POSTGRES_PASSWORD \
   -p 127.0.0.1:5432:5432 -v endpoint-dev-data:/var/lib/postgresql postgres:18-alpine
 ```
+
+Clone the repository and run the API from the repository root. Native PostgreSQL is also supported: create an endpoint role/database and set the same connection string. EF Core applies migrations at API startup. For an existing installation, back up PostgreSQL and the data-protection key volume before upgrading.
 
 From the repository root, start the API:
 
@@ -128,17 +134,20 @@ Open http://localhost:5173. Vite proxies `/api` to http://localhost:5080. When f
 Build and test from the repository root:
 
 ```bash
+dotnet restore Endpoint.slnx
 dotnet build Endpoint.slnx
 cd src/Endpoint.Web
 npm run build
 npm run test
 ```
 
+Run `python3 .github/scripts/test_release.py` from the root for release logic tests. The CI backend step in `.github/workflows/ci.yml` runs the integration suite against real PostgreSQL and local fixtures; `ENDPOINT_IMAGE=endpoint:ci node tests/compose-smoke.mjs` verifies a locally built container (build it first with `docker build -t endpoint:ci .`).
+
 CI checks auth, real REST execution, organization and official MCP SDK operations against PostgreSQL and controlled local HTTP/Streamable HTTP fixtures, including conflicting revisions, invalid relationships, redaction and API restart persistence. It also builds the production image and runs an image-only clean-install test in a separate directory, including owner/workspace/key persistence after recreating containers.
 
 ## Release maintainers
 
-The manual Release workflow builds and tests the image before publishing versioned Linux amd64/arm64 images. Create a public Docker Hub repository first; release verification requires anonymous pull. Enable immutable version tags in Docker Hub to protect existing releases. Configure the GitHub repository variable `DOCKERHUB_IMAGE` (full namespace/repository) and repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token authorized for that repository). Dispatch the workflow on reviewed main only, using the exact version matching the source. No Docker Hub credentials are required for normal CI or local installation. The workflow refuses to overwrite existing version tags. After publication, a separate runner without Docker Hub credentials checks both architecture manifests, pulls the exact public tag and repeats the clean-install test. Only then does it create a draft GitHub release with the image-only Compose archive and a version-pinned environment template; review and publish that draft separately. If post-push verification fails, the image tag already exists but no draft release is created. Use GitHub Actions **Re-run failed jobs** for transient errors; for a code or image defect, fix it and increment the version instead of overwriting the existing tag. Do not publish credentials or use an unversioned image tag. Docker Desktop can run the Linux containers on macOS and Windows; native Linux uses Docker Engine. Cross-platform availability does not imply native end-to-end tests on all three operating systems.
+Endpoint follows GitHub Flow: short-lived `feature/*`, `fix/*` and `chore/*` branches merge into `main` via CI-validated pull requests. Use [Conventional Commits](CONTRIBUTING.md). Git tags are the release version source; pushes to main validate only, without publishing. Release only when explicitly requested: see [RELEASING.md](RELEASING.md) for agent-assisted and manual tagging, SemVer, Docker Hub images, prerequisites, and retry/rollback procedures.
 
 ## Security and status
 
