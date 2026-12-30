@@ -92,3 +92,22 @@ test('export subset retains selected IDs and required ancestors only, with no mu
   assert.deepEqual(full,workspace)
   assert.deepEqual(model.selectWorkspaceSubset(workspace,new Set(),new Set(),new Set()),model.emptyWorkspace())
 })
+
+test('indexed workspace tree preserves input order, collection scope, and parent relationships',()=>{
+  const index=model.workspaceIndex(workspace.folders,workspace.requests)
+  assert.deepEqual(index.childFolders('coffee').map(f=>f.id),['parent'])
+  assert.deepEqual(index.childFolders('coffee','parent').map(f=>f.id),['nested'])
+  assert.deepEqual(index.childRequests('coffee','nested').map(r=>r.id),['second'])
+  assert.deepEqual(index.childRequests('coffee').map(r=>r.id),['root'])
+  assert.deepEqual(index.childFolders('other','parent'),[])
+  assert.deepEqual(index.childRequests('other','nested'),[])
+})
+test('iterative descendant traversal is independent of folder insertion order and handles cycles',()=>{
+  const folders=Array.from({length:8},(_,i)=>({id:'f'+i,collectionId:'c',parentFolderId:i?'f'+(i-1):null,name:'Folder '+i})).reverse()
+  const document={...workspace,folders}
+  assert.equal(model.descendants(document,'f0').size,8)
+  assert.equal(model.folderPath(document,'f7'),Array.from({length:8},(_,i)=>'Folder '+i).join(' / '))
+  folders.at(-1).parentFolderId='f7'
+  assert.equal(model.descendants(document,'f0').size,8)
+  assert.equal(model.folderPath(document,'f7').split(' / ').length,8)
+})

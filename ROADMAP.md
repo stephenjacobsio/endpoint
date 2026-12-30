@@ -17,14 +17,20 @@ Persist owner-scoped collections, folders, requests, and environments as an encr
 ## 5 — MCP (completed)
 Use the official MCP C# SDK for Streamable HTTP. Save encrypted owner server configurations, discover capabilities, tools and schemas, explicitly confirm every tool call, read discovered resources and prompts only on request, and retain bounded redacted protocol history. Use the same guarded outbound connection policy as REST. No automatic execution, remote callback handling, or external resource fetches.
 
-## 6 — Distribution (current)
+## 6 — Distribution (implemented)
 Image-only Compose installation, versioned Linux amd64/arm64 Docker Hub release automation, and a clean-install CI test of the production image including owner, database and key persistence after container recreation. Publish only after review, successful tests and maintainer authorization.
 
 ## 7 — GraphQL workspace (implemented)
 Add a GraphQL query and mutation editor with variables, schema introspection, and response inspection. Reuse the secure REST transport policy, authentication, timeouts and response bounds where appropriate. Queries, mutations, variables, optional operation names and explicit schema introspection are supported on self-hosted installations. Future work includes subscriptions and schema-aware autocomplete.
 
-## 8 — Postman benchmark: request workbench (in review)
+## 8 — Postman benchmark: request workbench (implemented)
 The authenticated Postman workspace audit identified a rich request editor, auth types, format-aware bodies, collection management, scripts, test execution, code snippets, and an optional stacked layout as the most important everyday workflows. Endpoint adds common explicit auth, bulk edit, tests, request notes, real request cancellation, duplicate requests, safe code generation, ordered bounded collection runs, and selectable layout. Keep Endpoint's restrained dark/light identity and blank workspace start; preserve private storage, outbound allowlists and public demo restrictions.
+
+## 9 — Optional account security (implemented)
+Authenticator-app TOTP and single-use recovery codes protect accounts without a paid dependency. Enrollment and disabling require password confirmation; rate limits, replay checks and session invalidation are enforced server-side.
+
+## 10 — Workspace performance
+Indexed collection and folder adjacency lists replace repeated scans during tree rendering, descendant traversal and Postman export. Build indexes in O(C + F + R) time and space; sibling lookup is average O(1) and traversal visits each visible entity once. Existing bounds, storage encryption, revision checks, and export redaction remain intact.
 
 ## Remaining parity milestones
 - HTTP body modes: URL-encoded and multipart forms, streamed binary uploads; additional GraphQL schema exploration and subscriptions.
