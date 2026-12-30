@@ -50,7 +50,7 @@ function hasDurableDraft(snapshot) {
 }
 async function writeWorkspace() {
   const initial = await call('/workspace')
-  assert(initial.workspace.collections.some(c => c.name === 'Coffee API'))
+  assert.deepEqual(initial.workspace,{collections:[],folders:[],requests:[],environments:[],selectedEnvironmentId:null})
   const updated = clone(initial)
   const w = updated.workspace
   w.collections.push({ id: 'test-collection', name: 'Organization test' }, { id: 'test-move', name: 'Move destination' })

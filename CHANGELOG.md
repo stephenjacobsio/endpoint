@@ -3,6 +3,7 @@
 ## Unreleased
 
 ## 0.7.0 — Workspaces and live demo (2026-12-29)
+- Start every new account and workspace empty, retaining existing saved data; remove the persistent public demo notice from the workbench.
 - Create, rename, switch and delete private named workspaces with separate collections, requests, environments, REST history, MCP configuration and protocol logs.
 - Migrate existing account records into a default workspace without changing encrypted documents or saved revisions. Enforce per-account/per-workspace isolation and safe deletion.
 - Support optional registration and separate accounts with durable PostgreSQL-backed sessions in the public demo.

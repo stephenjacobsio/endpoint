@@ -1,5 +1,4 @@
 using Endpoint.Api.Data;
-using Endpoint.Api.Demo;
 using Endpoint.Api.Mcp;
 using Endpoint.Api.Organization;
 using Microsoft.AspNetCore.DataProtection;
@@ -54,7 +53,7 @@ internal static class WorkspaceMigrationCheck
                 var mcpRow = await db.McpSavedServers.AsNoTracking().SingleAsync(w => w.OwnerId == owner && w.WorkspaceId == workspace.Id);
                 Check(restRow.ProtectedDocument == documents[owner].RestDocument && restRow.Revision == 7, "REST ciphertext and revision preserved");
                 Check(mcpRow.ProtectedDocument == documents[owner].McpDocument && mcpRow.Revision == 9, "MCP ciphertext and revision preserved");
-                var rest = await new WorkspaceStore(db, protection, new DeploymentMode(false, true)).GetAsync(scope, default);
+                var rest = await new WorkspaceStore(db, protection).GetAsync(scope, default);
                 var mcp = await new McpServerStore(db, protection).GetAsync(scope, default);
                 Check(rest.Workspace.Collections.Single().Name == $"Legacy {owner}", "REST document can still decrypt");
                 Check(rest.Workspace.Environments.Single().Variables.Any(v => v.Name == "token" && v.Value == $"secret-{owner}"), "Existing secret data preserved");

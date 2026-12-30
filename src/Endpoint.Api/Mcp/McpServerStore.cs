@@ -54,7 +54,7 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
 
     public async Task<McpServerSnapshot> SaveAsync(WorkspaceScope scope, McpServerSnapshot input, CancellationToken ct)
     {
-        var servers = input.Servers is null ? null : RemoveUntouchedLegacyProfile(input.Servers);
+        var servers = input.Servers;
         var json = ValidateAndSerialize(servers);
         var row = await db.McpSavedServers.SingleOrDefaultAsync(s => s.OwnerId == scope.OwnerId && s.WorkspaceId == scope.WorkspaceId, ct);
         if (row is null || row.Revision != input.Revision) throw new McpConflictException();
@@ -70,15 +70,8 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
     {
         var servers = JsonSerializer.Deserialize<McpServerConfig[]>(protector.Unprotect(row.ProtectedDocument), JsonOptions)
             ?? throw new InvalidOperationException("Saved MCP configurations cannot be decoded.");
-        return new McpServerSnapshot(row.Revision, RemoveUntouchedLegacyProfile(servers));
+        return new McpServerSnapshot(row.Revision, servers);
     }
-
-    // Match old shipped profiles exactly; preserve user-edited or user-created
-    // configurations even if they use the same endpoint.
-    private static McpServerConfig[] RemoveUntouchedLegacyProfile(McpServerConfig[] servers) =>
-        servers.Where(server => server is null || server.Id != "local-mcp-demo" || server.Headers is not { Length: 0 } ||
-            !((server.Name == "Local MCP Demo" && server.Url == "http://localhost:5001/mcp") ||
-              (server.Name == "Public MCP Demo (simulated)" && server.Url == "https://api.example.test/mcp"))).ToArray();
 
     private static string ValidateAndSerialize(McpServerConfig[]? servers)
     {

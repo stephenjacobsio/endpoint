@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 const base = process.env.ENDPOINT_TEST_URL || 'http://127.0.0.1:5081'
 let session
-async function api(path, method='GET', body, expected=200) {
+async function api(path, method='GET', body, expected=200, workspaceId) {
   const headers={Accept:'application/json'}
   if (session) headers.Cookie=session
+  if (workspaceId) headers['X-Endpoint-Workspace']=workspaceId
   if(method!=='GET'){
     headers['Content-Type']='application/json';headers['X-Endpoint-CSRF']='1'
   }
@@ -18,15 +19,15 @@ const status=await api('auth/status')
 assert.equal(status.publicDemo,true)
 await api('auth/signup','POST',{username:'demo-fixture',password:'test-only-password'})
 const initial=await api('workspace')
-const workspace=initial.workspace
-assert.equal(workspace.collections[0].name,'JSONPlaceholder')
-assert.equal(workspace.environments[0].baseUrl,undefined)
-assert.deepEqual(workspace.environments[0].variables,[{name:'baseUrl',value:'https://jsonplaceholder.typicode.com'}])
-assert.deepEqual(new Set(workspace.requests.map(request=>request.method)),new Set(['GET','POST','PUT','PATCH','DELETE']))
-assert(workspace.requests.every(request=>request.url.startsWith('{{baseUrl}}/posts')))
+const empty={collections:[],folders:[],requests:[],environments:[],selectedEnvironmentId:null}
+assert.deepEqual(initial.workspace,empty)
+const extra=await api('workspaces','POST',{name:'Empty project'})
+assert.deepEqual((await api('workspace','GET',undefined,200,extra.id)).workspace,empty)
+assert.deepEqual((await api('mcp/servers','GET',undefined,200,extra.id)).servers,[])
+await api('workspaces/'+extra.id,'DELETE')
 
-// Regression: previously saved defaults migrate, but customized requests and
-// environments are never overwritten. The old field is accepted only on input.
+// Regression: user-saved documents, including old sample-shaped data, must
+// not be replaced. Only the legacy base URL field is normalized.
 const request=(id,name,method,url,body,query=[])=>({
   id,collectionId:'coffee-api',folderId:null,name,method,url,body,query,
   headers:[{key:'Accept',value:'application/json',enabled:true}],timeoutSeconds:15,language:'json'
@@ -47,12 +48,14 @@ const legacy = {
   selectedEnvironmentId:'local'
 }
 const migrated=(await api('workspace','PUT',{revision:initial.revision,workspace:legacy})).workspace
-assert.equal(migrated.requests.find(request=>request.id==='shops').url,'{{baseUrl}}/posts')
+assert.deepEqual(migrated.collections,legacy.collections)
+assert.deepEqual(migrated.requests,legacy.requests)
 assert.deepEqual(migrated.requests.find(request=>request.id==='update'),legacy.requests[2])
-assert.equal(migrated.environments.find(environment=>environment.id==='local').variables[0].value,'https://jsonplaceholder.typicode.com')
+assert.equal(migrated.environments.find(environment=>environment.id==='local').variables[0].value,'https://api.example.test')
 assert.deepEqual(migrated.environments.find(environment=>environment.id==='staging').variables,[{name:'baseUrl',value:'https://custom.invalid'}])
 assert(migrated.environments.find(environment=>environment.id==='production').variables.some(variable=>variable.name==='postId'&&variable.value==='7'))
 assert(migrated.environments.every(environment=>environment.baseUrl===undefined))
+assert.deepEqual((await api('workspace')).workspace,migrated)
 
 for(const [method,url,headers] of [
   ['GET','https://example.com/',[]],
@@ -71,10 +74,12 @@ const custom={id:'custom-server',name:'My config',url:'https://example.invalid/m
 const saved=await api('mcp/servers','PUT',{revision:config.revision,servers:[
   {id:'local-mcp-demo',name:'Public MCP Demo (simulated)',url:'https://api.example.test/mcp',headers:[]},custom
 ]})
-assert.deepEqual(saved.servers,[custom])
+assert.equal(saved.servers.length,2)
+assert.deepEqual(saved.servers[1],custom)
+assert.deepEqual((await api('mcp/servers')).servers,saved.servers)
 const denied=await api('mcp/connect','POST',{serverId:custom.id},403)
 assert.match(denied.error,/disabled/)
 await api('mcp/connections/not-real/tools/call','POST',{name:'test',arguments:{},confirmed:true},403)
 await api('mcp/connections/not-real/resources/read','POST',{uri:'https://example.invalid'},403)
 await api('mcp/connections/not-real/prompts/get','POST',{name:'test',arguments:{}},403)
-console.log('PASS: public signup, migrated JSONPlaceholder defaults, custom environment/request preservation, blocked external REST/runner and disabled MCP')
+console.log('PASS: blank public signup and new workspace, existing environment/request/MCP preservation, blocked external REST/runner and disabled MCP')
