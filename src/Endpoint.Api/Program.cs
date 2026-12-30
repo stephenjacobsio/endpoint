@@ -34,8 +34,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.SlidingExpiration = true;
     options.Events.OnValidatePrincipal = async context =>
     {
-        if (!int.TryParse(context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var ownerId) ||
-            !await context.HttpContext.RequestServices.GetRequiredService<EndpointDbContext>().OwnerAccounts.AnyAsync(x => x.Id == ownerId, context.HttpContext.RequestAborted))
+        var ownerIdValid = int.TryParse(context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var ownerId);
+        var sessionVersion = context.Principal?.FindFirst("endpoint_session_version")?.Value ?? "0";
+        if (!ownerIdValid || !int.TryParse(sessionVersion, out var version) ||
+            !await context.HttpContext.RequestServices.GetRequiredService<EndpointDbContext>().OwnerAccounts.AnyAsync(x => x.Id == ownerId && x.SessionVersion == version, context.HttpContext.RequestAborted))
             context.RejectPrincipal();
     };
     options.Events.OnRedirectToLogin = context =>
@@ -59,6 +61,15 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddRestRateLimits();
     options.AddMcpRateLimits();
+    options.AddPolicy("mfa", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
     options.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions

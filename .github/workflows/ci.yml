@@ -89,6 +89,11 @@ jobs:
           node tests/named-workspaces-smoke.mjs read
           kill "$api_pid"
           wait "$api_pid" || true
+          start_api
+          curl --retry 30 --retry-delay 1 --retry-connrefused --fail "$base/health"
+          node tests/mfa-smoke.mjs
+          kill "$api_pid"
+          wait "$api_pid" || true
           # Fresh isolated database, not the private self-host database above.
           PGPASSWORD=test-only psql -h localhost -U endpoint -d endpoint -c 'CREATE DATABASE endpoint_demo'
           export ConnectionStrings__DefaultConnection="Host=localhost;Database=endpoint_demo;Username=endpoint;Password=test-only"

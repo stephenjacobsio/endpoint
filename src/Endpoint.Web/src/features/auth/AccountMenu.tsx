@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { LogOut } from 'lucide-react'
+import { LogOut, ShieldCheck } from 'lucide-react'
 import './account-menu.css'
+import { SecurityDialog } from './SecurityDialog'
 
 interface AccountMenuProps {
   accountName: string
@@ -10,6 +11,7 @@ interface AccountMenuProps {
 
 export function AccountMenu({ accountName, onLogout, pending }: AccountMenuProps) {
   const [open, setOpen] = useState(false)
+  const [securityOpen, setSecurityOpen] = useState(false)
   const menuId = useId()
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -47,10 +49,14 @@ export function AccountMenu({ accountName, onLogout, pending }: AccountMenuProps
     </button>
     {open && <div id={menuId} className="account-dropdown">
       <div className="account-details"><span>Signed in as</span><strong title={accountName}>{accountName}</strong></div>
+      {onLogout && <button type="button" className="account-logout" onClick={() => { closeMenu(); setSecurityOpen(true) }}>
+        <ShieldCheck size={15} aria-hidden="true" /> Two-factor authentication
+      </button>}
       {onLogout && <button ref={logout} type="button" className="account-logout" disabled={pending}
         onClick={() => { closeMenu(true); onLogout() }}>
         <LogOut size={15} aria-hidden="true" /> Log out
       </button>}
     </div>}
+    {securityOpen && <SecurityDialog close={() => { setSecurityOpen(false); trigger.current?.focus() }} />}
   </div>
 }
