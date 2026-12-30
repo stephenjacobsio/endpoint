@@ -12,3 +12,6 @@
 .idea/
 
 *.tsbuildinfo
+
+__pycache__/
+*.pyc

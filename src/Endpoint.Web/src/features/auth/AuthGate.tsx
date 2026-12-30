@@ -1,4 +1,4 @@
-import { version } from '../../../package.json'
+import { version } from '../../services/version'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, Braces, Eye, EyeOff, Globe2, LockKeyhole, Server, ShieldCheck, Zap } from 'lucide-react'

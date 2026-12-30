@@ -1,4 +1,4 @@
-import { version } from '../package.json'
+import { version } from './services/version'
 import { useCallback,useEffect,useRef,useState } from 'react'
 import { ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Play, Save, Settings2, Sun, Unplug, X, Zap } from 'lucide-react'
 import type { Health, Method, Theme, Workspace } from './types/workspace'
