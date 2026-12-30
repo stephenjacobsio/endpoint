@@ -29,6 +29,7 @@ jobs:
       ConnectionStrings__DefaultConnection: "Host=localhost;Database=endpoint;Username=endpoint;Password=test-only"
       Endpoint__AllowedPrivateDestinations: "localhost:5000,127.0.0.1:5000,localhost:5001,127.0.0.1:5001"
       Endpoint__DataProtectionKeys: /tmp/endpoint-ci-keys
+      Endpoint__AllowRegistration: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -68,8 +69,18 @@ jobs:
           wait "$api_pid" || true
           start_api
           curl --retry 30 --retry-delay 1 --retry-connrefused --fail "$base/health"
+          node tests/accounts-smoke.mjs
           node tests/organization-smoke.mjs read
           node tests/mcp-smoke.mjs read
+          kill "$api_pid"
+          wait "$api_pid" || true
+          # Fresh isolated database, not the private self-host database above.
+          PGPASSWORD=test-only psql -h localhost -U endpoint -d endpoint -c 'CREATE DATABASE endpoint_demo'
+          export ConnectionStrings__DefaultConnection="Host=localhost;Database=endpoint_demo;Username=endpoint;Password=test-only"
+          export Endpoint__PublicDemo=true
+          start_api
+          curl --retry 30 --retry-delay 1 --retry-connrefused --fail "$base/health"
+          ENDPOINT_TEST_URL=http://127.0.0.1:5080 node tests/public-demo-smoke.mjs
   frontend:
     runs-on: ubuntu-latest
     defaults:

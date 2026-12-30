@@ -1,14 +1,17 @@
 using System.Threading.RateLimiting;
 using Endpoint.Api.Organization;
+using Endpoint.Api.Demo;
 
 namespace Endpoint.Api.Rest;
 
 public static class RestEndpoints
 {
-    public static IServiceCollection AddRestWorkspace(this IServiceCollection services)
+    public static IServiceCollection AddRestWorkspace(this IServiceCollection services, bool publicDemo = false)
     {
         services.AddSingleton<IOutboundPolicy, OutboundPolicy>();
-        services.AddSingleton<IRestExecutor, RestExecutor>();
+        services.AddSingleton<RestExecutor>();
+        services.AddSingleton<IRestExecutor>(sp => publicDemo
+            ? new DemoRestExecutor(sp.GetRequiredService<RestExecutor>()) : sp.GetRequiredService<RestExecutor>());
         services.AddSingleton<RequestRunner>();
         services.AddHttpClient("endpoint-outbound", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(sp =>

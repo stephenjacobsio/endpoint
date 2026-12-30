@@ -2,6 +2,8 @@ export interface AuthStatus {
   initialized: boolean
   authenticated: boolean
   username?: string
+  registrationEnabled?: boolean
+  publicDemo?: boolean
 }
 
 export async function getAuthStatus(signal?: AbortSignal): Promise<AuthStatus> {
@@ -23,7 +25,7 @@ export async function getAuthStatus(signal?: AbortSignal): Promise<AuthStatus> {
   return value as AuthStatus
 }
 
-export async function authMutation(action: 'setup' | 'login' | 'logout', credentials?: {
+export async function authMutation(action: 'setup' | 'signup' | 'login' | 'logout', credentials?: {
   username: string; password: string
 }): Promise<void> {
   const response = await fetch('/api/auth/' + action, {

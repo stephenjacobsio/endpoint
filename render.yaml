@@ -1,0 +1,20 @@
+# Optional public demo, separate from self-hosting and release publishing.
+# Fill the external Neon connection string and public host in Render privately.
+services:
+  - type: web
+    name: endpoint-demo
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    envVars:
+      - key: Endpoint__PublicDemo
+        value: "true"
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: AllowedHosts
+        sync: false
+      - key: PORT
+        value: "8080"

@@ -36,11 +36,12 @@ const emptyDraft:WorkspaceRequest={id:'',collectionId:'',name:'Untitled request'
 interface AppProps {
   accountName?: string
   demoMode?: boolean
+  publicDemo?: boolean
   onExit?: () => void | Promise<void>
   exitPending?: boolean
   exitError?: string
 }
-function App({ accountName, demoMode = false, onExit, exitPending = false, exitError }: AppProps) {
+function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPending = false, exitError }: AppProps) {
   const [workspace,setWorkspace]=useState<Workspace>('rest')
   const [theme,setTheme]=useState<Theme>(()=>localStorage.getItem('endpoint-theme')==='light'?'light':'dark')
   const [health,setHealth]=useState<Health|null>(null)
@@ -211,6 +212,7 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
         <div className="separator"/>
         <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
         <button className="icon-button" title="Settings" aria-label="Settings" onClick={()=>setSettings(true)}><Settings2 size={17}/></button>
+        {publicDemo && <span className="demo-label" title="Public demo uses simulated REST/MCP responses; do not enter secrets">PUBLIC DEMO</span>}
         {demoMode ? <span className="demo-label" title="Example-only preview; not authenticated">UI DEMO</span> : <div className="avatar" title={accountName ?? 'Local owner'}>{(accountName ?? 'EP').slice(0,2).toUpperCase()}</div>}
         {onExit && <button className="icon-button exit-button" aria-label={demoMode?'Exit preview':'Sign out'} title={demoMode?'Exit preview':'Sign out'} disabled={exitPending} onClick={()=>{if((organization.dirty||mcpDirty)&&!demoMode)setOrganizationAction({type:'signout'});else void onExit()}}><LogOut size={17}/></button>}
       </div>
@@ -273,7 +275,7 @@ function App({ accountName, demoMode = false, onExit, exitPending = false, exitE
     {organizationAction&&<OrganizationDialog action={organizationAction} document={data} onCancel={()=>setOrganizationAction(null)} onConfirm={confirmOrganization}/>}
     {exchange&&<ExchangeDialog document={data} demoMode={demoMode} onClose={()=>setExchange(false)} onImport={value=>organization.setDocument(value)}/>}
     {runner&&<RequestRunner request={runner.request} enabled={canExecute} onClose={()=>setRunner(null)} onResponse={onRunnerResponse}/>}
-    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Endpoint is a trusted single-owner local app. Signed-in owners can execute HTTP requests and run a bounded sequence. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP servers support Streamable HTTP with explicit tool invocation confirmation.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
+    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Self-hosted Endpoint is a trusted private app. Signed-in users can execute HTTP requests and run a bounded sequence. In public demo mode, REST and MCP execution is simulated; do not enter sensitive data. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP servers support Streamable HTTP with explicit tool invocation confirmation.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
   </div>
 }
 export default App

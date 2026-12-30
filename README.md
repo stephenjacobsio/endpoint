@@ -2,7 +2,7 @@
 
 A self-hosted REST API and MCP developer workspace built with .NET 10, React, TypeScript, Tailwind CSS and PostgreSQL.
 
-**Current features:** single-owner account, saved collections and nested folders, editable requests and environments, local Monaco editing, response inspection, Request Runner, redacted execution history, Postman/OpenAPI JSON import/export, and real MCP Streamable HTTP connections using the official C# SDK.
+**Current features:** first-owner setup, opt-in multi-account registration and isolated workspaces, saved collections and nested folders, editable requests and environments, local Monaco editing, response inspection, Request Runner, redacted execution history, Postman/OpenAPI JSON import/export, and real MCP Streamable HTTP connections using the official C# SDK.
 
 ## Screenshots
 
@@ -149,9 +149,13 @@ CI checks auth, real REST execution, organization and official MCP SDK operation
 
 Endpoint follows GitHub Flow: short-lived `feature/*`, `fix/*` and `chore/*` branches merge into `main` via CI-validated pull requests. Use [Conventional Commits](CONTRIBUTING.md). Git tags are the release version source; pushes to main validate only, without publishing. Release only when explicitly requested: see [RELEASING.md](RELEASING.md) for agent-assisted and manual tagging, SemVer, Docker Hub images, prerequisites, and retry/rollback procedures.
 
+## Public portfolio demo
+
+For a free Render service backed by a separate PostgreSQL database, use the restricted [public demo deployment guide](docs/render-demo.md). It offers login/signup and persisted isolated workspaces with simulated REST and MCP operations only. No arbitrary outbound traffic is sent.
+
 ## Security and status
 
-Endpoint is a trusted single-owner app for your host or private LAN; do not expose it publicly. Authentication uses hashed passwords and HttpOnly cookies. Plain HTTP is unsuitable for untrusted networks; use an appropriately secured network or HTTPS deployment for sensitive traffic. Mutation requests require same-origin JSON and a CSRF marker.
+Endpoint’s unrestricted self-hosted mode is for your trusted host or private LAN; do not expose it publicly. Additional private accounts may be enabled with `ENDPOINT_ALLOW_REGISTRATION=true`, preserving existing owner records and data. Each account has separate workspace, history, preferences and MCP configuration. Public demo mode restricts external execution. Authentication uses hashed passwords and HttpOnly cookies. Plain HTTP is unsuitable for untrusted networks; use an appropriately secured network or HTTPS deployment for sensitive traffic. Mutation requests require same-origin JSON and a CSRF marker.
 
 REST execution checks DNS answers and connects only to an approved address; private destinations require an explicit allowlist, and reserved/link-local/metadata addresses are blocked. Redirects are returned without being followed. Timeouts, request/response size caps, rate limits and sensitive response-header redaction are enforced. Saved workspace drafts, variables and MCP server configurations (including custom header values) are encrypted in PostgreSQL using ASP.NET Data Protection. Protect access to both the database and the persistent key volume (keys themselves rely on local filesystem/volume permissions). Live REST/MCP response bodies, tool arguments and runner payloads remain in memory and are not stored in history. MCP protocol history retains at most 100 metadata-only entries from the last 30 days. Do not enter credentials in a URL or share sensitive responses or exports. Only test systems you are authorized to use.
 

@@ -8,6 +8,7 @@ services:
       AllowedHosts: "${ENDPOINT_ALLOWED_HOSTS:-localhost;127.0.0.1;[::1]}"
       ConnectionStrings__DefaultConnection: "Host=postgres;Database=endpoint;Username=endpoint;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
       Endpoint__DataProtectionKeys: /app/keys
+      Endpoint__AllowRegistration: "${ENDPOINT_ALLOW_REGISTRATION:-false}"
       Endpoint__AllowedPrivateDestinations: "${ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS:-}"
     volumes:
       - endpoint-keys:/app/keys

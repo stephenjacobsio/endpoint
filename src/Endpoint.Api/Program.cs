@@ -1,5 +1,6 @@
 using Endpoint.Api;
 using Endpoint.Api.Auth;
+using Endpoint.Api.Demo;
 using Endpoint.Api.Rest;
 using Endpoint.Api.Organization;
 using Endpoint.Api.Mcp;
@@ -12,23 +13,31 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
+var mode = DeploymentMode.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(mode);
 var connection = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connection))
     throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection with your PostgreSQL credentials.");
 builder.Services.AddDbContext<EndpointDbContext>(options => options.UseNpgsql(connection, p => p.CommandTimeout(5)));
 builder.Services.AddProblemDetails();
-builder.Services.AddRestWorkspace();
+builder.Services.AddRestWorkspace(mode.PublicDemo);
 builder.Services.AddOrganization();
-builder.Services.AddMcpWorkspace();
+builder.Services.AddMcpWorkspace(mode.PublicDemo);
 builder.Services.AddScoped<IPasswordHasher<OwnerAccount>, PasswordHasher<OwnerAccount>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
     options.Cookie.Name = "Endpoint.Session";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Strict;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.SecurePolicy = mode.PublicDemo ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
     options.ExpireTimeSpan = TimeSpan.FromHours(12);
     options.SlidingExpiration = true;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        if (!int.TryParse(context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var ownerId) ||
+            !await context.HttpContext.RequestServices.GetRequiredService<EndpointDbContext>().OwnerAccounts.AnyAsync(x => x.Id == ownerId, context.HttpContext.RequestAborted))
+            context.RejectPrincipal();
+    };
     options.Events.OnRedirectToLogin = context =>
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -41,9 +50,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     };
 });
 builder.Services.AddAuthorization();
-var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Endpoint");
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName(mode.PublicDemo ? "Endpoint.PublicDemo" : "Endpoint");
 var keysPath = builder.Configuration["Endpoint:DataProtectionKeys"];
-if (!string.IsNullOrWhiteSpace(keysPath)) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+if (mode.PublicDemo) dataProtection.PersistKeysToDbContext<EndpointDbContext>();
+else if (!string.IsNullOrWhiteSpace(keysPath)) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -67,7 +77,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// The single-owner app is intended for a trusted host or LAN. Do not enable broad CORS or expose it publicly.
+// Self-hosted mode is for trusted hosts/LAN only; public demo uses simulated outbound operations.
 app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -108,18 +118,20 @@ app.MapRestWorkspace();
 app.MapOrganization();
 app.MapMcpWorkspace();
 
-app.MapGet("/api/preferences", async (EndpointDbContext db, CancellationToken ct) =>
+app.MapGet("/api/preferences", async (HttpContext context, EndpointDbContext db, CancellationToken ct) =>
 {
-    var value = await db.WorkspacePreferences.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
+    var ownerId = OrganizationEndpoints.OwnerId(context);
+    var value = await db.WorkspacePreferences.AsNoTracking().SingleOrDefaultAsync(x => x.Id == ownerId, ct);
     return Results.Ok(new { theme = value?.Theme ?? "dark" });
 }).RequireAuthorization();
-app.MapPut("/api/preferences", async (PreferenceUpdate update, EndpointDbContext db, CancellationToken ct) =>
+app.MapPut("/api/preferences", async (PreferenceUpdate update, HttpContext context, EndpointDbContext db, CancellationToken ct) =>
 {
     if (update.Theme is not ("dark" or "light")) return Results.BadRequest(new { error = "Theme must be dark or light." });
-    var value = await db.WorkspacePreferences.FindAsync([1], ct);
+    var ownerId = OrganizationEndpoints.OwnerId(context);
+    var value = await db.WorkspacePreferences.FindAsync([ownerId], ct);
     if (value is null)
     {
-        value = new() { Id = 1 };
+        value = new() { Id = ownerId };
         db.WorkspacePreferences.Add(value);
     }
     value.Theme = update.Theme;

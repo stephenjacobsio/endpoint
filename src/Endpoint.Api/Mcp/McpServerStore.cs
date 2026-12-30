@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Endpoint.Api.Data;
+using Endpoint.Api.Demo;
 using Endpoint.Api.Organization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ public sealed class McpSavedServers
 }
 
 /// <summary>Encrypted owner configurations with optimistic revisions. Saving never contacts a server.</summary>
-public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider protection)
+public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider protection, DeploymentMode mode)
 {
     private readonly IDataProtector protector = protection.CreateProtector("Endpoint.McpServers.v1");
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -32,7 +33,7 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
         var row = await db.McpSavedServers.AsNoTracking().SingleOrDefaultAsync(s => s.OwnerId == ownerId, ct);
         if (row is not null) return Decode(row);
 
-        McpServerConfig[] initial = [new("local-mcp-demo", "Local MCP Demo", "http://localhost:5001/mcp", [])];
+        McpServerConfig[] initial = [new("local-mcp-demo", mode.PublicDemo ? "Public MCP Demo (simulated)" : "Local MCP Demo", mode.PublicDemo ? "https://api.example.test/mcp" : "http://localhost:5001/mcp", [])];
         row = new McpSavedServers
         {
             OwnerId = ownerId,

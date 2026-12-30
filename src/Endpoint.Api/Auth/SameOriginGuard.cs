@@ -1,3 +1,5 @@
+using Endpoint.Api.Demo;
+
 namespace Endpoint.Api.Auth;
 
 public static class SameOriginGuard
@@ -10,9 +12,11 @@ public static class SameOriginGuard
             !HttpMethods.IsOptions(request.Method))
         {
             var origin = request.Headers.Origin.ToString();
+            var publicDemo = context.RequestServices.GetRequiredService<DeploymentMode>().PublicDemo;
+            var expectedScheme = publicDemo ? "https" : request.Scheme;
             var sameOrigin = string.IsNullOrEmpty(origin) ||
                 (Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
-                 uri.Scheme.Equals(request.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                 uri.Scheme.Equals(expectedScheme, StringComparison.OrdinalIgnoreCase) &&
                  uri.Authority.Equals(request.Host.Value, StringComparison.OrdinalIgnoreCase));
             if (request.Headers["X-Endpoint-CSRF"] != "1" || !sameOrigin ||
                 request.Headers["Sec-Fetch-Site"] == "cross-site" ||

@@ -2,7 +2,7 @@ namespace Endpoint.Api.Organization;
 
 internal static class WorkspaceDefaults
 {
-    public static WorkspaceDocument Create()
+    public static WorkspaceDocument Create(bool publicDemo = false)
     {
         const string collection = "coffee-api";
         var requests = new[]
@@ -16,7 +16,7 @@ internal static class WorkspaceDefaults
             CreateRequest("delete", "Delete shop", "DELETE", "{{baseUrl}}/api/shops/1", null)
         };
         return new WorkspaceDocument([new(collection, "Coffee API")], [], requests,
-            [new("local", "Local", "http://localhost:5000", []),
+            [new("local", publicDemo ? "Demo" : "Local", publicDemo ? "https://api.example.test" : "http://localhost:5000", []),
              new("staging", "Staging", "https://staging.example.test", []),
              new("production", "Production", "https://api.example.test", [])], "local");
     }
