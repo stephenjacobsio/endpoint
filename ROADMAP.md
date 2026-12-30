@@ -22,3 +22,15 @@ Image-only Compose installation, versioned Linux amd64/arm64 Docker Hub release 
 
 ## 7 — GraphQL workspace (post-MVP)
 Add a GraphQL query and mutation editor with variables, schema introspection, and response inspection. Reuse the secure REST transport policy, authentication, timeouts and response bounds where appropriate. This is planned after MVP distribution; no GraphQL functionality is included in the current release.
+
+## 8 — Postman benchmark: request workbench (in review)
+The authenticated Postman workspace audit identified a rich request editor, auth types, format-aware bodies, collection management, scripts, test execution, code snippets, and an optional stacked layout as the most important everyday workflows. Endpoint adds common explicit auth, bulk edit, tests, request notes, real request cancellation, duplicate requests, safe code generation, ordered bounded collection runs, and selectable layout. Keep Endpoint's restrained dark/light identity and blank workspace start; preserve private storage, outbound allowlists and public demo restrictions.
+
+## Remaining parity milestones
+- HTTP body modes: URL-encoded and multipart forms, streamed binary uploads; GraphQL query & variable editor and schema exploration.
+- Import: cURL, Postman environments, improved collection auth inheritance and safe metadata conversion.
+- Testing: data-driven iterations and repeatable multi-request runs, richer test result exports, explicit pre-request/after-response scripts only in a resource-bounded, network-denying sandbox; never execute imported scripts automatically.
+- Auth: OAuth 2.0 token flows, additional protocols and a secret vault; ensure credential boundaries across redirects.
+- Protocols: WebSocket, gRPC (descriptor import/streaming), SSE and additional protocol support appropriate to a self-hosted client.
+- Collaboration: workspace roles, share/export, versioned collection documentation, optional local mocks and monitored runs. Real network execution remains the default; mocks must be explicitly configured, never presented as live.
+- UX: keyboard navigation, request tabs and history, saved response examples, console and request comparison, improved accessible and responsive controls.

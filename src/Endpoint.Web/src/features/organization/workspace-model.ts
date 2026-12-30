@@ -1,5 +1,7 @@
 import type { Method } from '../../types/workspace'
 import type { KeyValue } from '../rest/rest-api'
+import type { RequestAuth } from '../rest/request-auth'
+import type { RequestAssertion } from '../rest/assertions'
 import type { EnvironmentVariable } from '../rest/templates'
 import type { EditorLanguage } from '../rest/MonacoTextEditor'
 
@@ -7,7 +9,7 @@ export interface Collection { id:string; name:string }
 export interface Folder { id:string; collectionId:string; name:string; parentFolderId?:string|null }
 export interface WorkspaceRequest {
   id:string; collectionId:string; folderId?:string|null; name:string; method:Method; url:string; body?:string|null
-  query:KeyValue[]; headers:KeyValue[]; timeoutSeconds:number; language:EditorLanguage
+  query:KeyValue[]; headers:KeyValue[]; timeoutSeconds:number; language:EditorLanguage; auth?:RequestAuth; description?:string; assertions?:RequestAssertion[]
 }
 export interface WorkspaceEnvironment { id:string; name:string; baseUrl?:string|null; variables:EnvironmentVariable[] }
 export interface WorkspaceDocument {

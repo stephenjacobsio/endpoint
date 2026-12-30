@@ -3,6 +3,8 @@ using System.Text;
 using Endpoint.Api.Demo;
 using Endpoint.Api.Mcp;
 using Endpoint.Api.Rest;
+using Endpoint.Api.Organization;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 
 if (args is ["workspace-migration"])
@@ -70,6 +72,32 @@ catch (McpTransportException exception)
 {
     Check(exception.Message.Contains("disabled", StringComparison.OrdinalIgnoreCase), "Public MCP must explain its restriction.");
 }
+
+// Request-specific metadata remains private workspace state; serialized snapshots
+// retain it, but interchange exports never disclose auth, notes or test values.
+var metadata = new WorkspaceRequest("request", "collection", null, "Private request", "GET", "https://postman-echo.com/get",
+    null, [], [], 15, "json", new("apiKey", null, "unit-test-private-credential", "opaque-key", "query"),
+    "unit-test-private-note", [new("body", "", "unit-test-private-assertion")]);
+var document = new WorkspaceDocument([new("collection", "Collection")], [], [metadata], [], null);
+var serialized = WorkspaceValidation.ValidateAndSerialize(document);
+var roundTrip = JsonSerializer.Deserialize<WorkspaceDocument>(serialized, WorkspaceValidation.JsonOptions)!;
+Check(roundTrip.Requests[0].Auth?.Value == "unit-test-private-credential" &&
+    roundTrip.Requests[0].Description == "unit-test-private-note" &&
+    roundTrip.Requests[0].Assertions?.Single().Expected == "unit-test-private-assertion", "Private request metadata should survive serialization.");
+foreach (string format in new[] { "postman", "openapi" })
+{
+    var exported = new WorkspaceInterchange().Export(format, document);
+    Check(!exported.Document.Contains("unit-test-private", StringComparison.Ordinal), "Exports must omit private metadata.");
+}
+try
+{
+    WorkspaceValidation.ValidateAndSerialize(document with { Requests = [metadata with { Auth = new("unexpected") }] });
+    throw new Exception("Invalid auth passed validation.");
+}
+catch (WorkspaceValidationException) { }
+var legacy = metadata with { Auth = null, Description = null, Assertions = null };
+var legacyJson = JsonSerializer.Serialize(legacy, WorkspaceValidation.JsonOptions);
+Check(!legacyJson.Contains("\"auth\"") && !legacyJson.Contains("\"assertions\""), "Legacy optional fields remain omitted.");
 
 Console.WriteLine("PASS: strict JSONPlaceholder allowlist, blocked private destinations/headers, upstream relay, redirect non-following, rate cap, and no public MCP transport.");
 

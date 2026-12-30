@@ -72,3 +72,12 @@ test('REST request and runner calls retain the captured workspace ID', async t=>
   await getRun(run.id,workspace)
   await cancelRun(run.id,workspace)
 })
+test('single request cancellation reaches the fetch transport',async t=>{
+  const controller=new AbortController()
+  t.mock.method(globalThis,'fetch',async (_url,options)=>{
+    controller.abort()
+    assert.equal(options.signal.aborted,true)
+    throw new DOMException('aborted','AbortError')
+  })
+  await assert.rejects(executeRequest(req,undefined,controller.signal),{name:'AbortError'})
+})

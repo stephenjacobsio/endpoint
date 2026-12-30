@@ -3,3 +3,38 @@
 
 /* Milestone 3: local editor, environment variables and rename affordance. */
 .request-name-button{display:flex;align-items:center;gap:8px;max-width:65%;color:var(--strong);font-weight:700;min-width:0;padding:2px 4px;margin-left:-4px;border-radius:4px;text-align:left}.request-name-button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.request-name-button svg{color:var(--muted);flex-shrink:0}.request-name-button:hover{background:var(--hover)}.request-name-editor{display:flex;align-items:center;gap:3px;min-width:120px;max-width:65%;font-size:12px}.request-name-editor input{background:var(--input);border:1px solid var(--accent);border-radius:4px;padding:5px 7px;min-width:0;width:100%;color:var(--strong);font-weight:650}.request-name-editor .icon-button{height:24px;min-width:23px}.tab-title span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.request-tab{max-width:220px}.url-diagnostic{color:var(--amber)}.environment-variables-title{display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px;font-size:11px;color:var(--text)}.environment-variable-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 24px;gap:4px;margin:6px 0;align-items:center}.environment-variable-row input{font-size:10px;padding:5px 4px}.environment-variable-row .icon-button{min-width:22px}.environment-diagnostic{font-size:10px;color:var(--amber);line-height:1.5;overflow-wrap:anywhere}.body-editor-content{display:flex;flex-direction:column;min-height:0}.body-language{display:flex;gap:6px;align-items:center;font-size:10px;color:var(--muted)}.body-language select{background:var(--input);border:1px solid var(--line);border-radius:4px;color:var(--text);padding:4px 6px}.monaco-editor-shell{flex:1 1 0;min-height:180px;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--code)}.response-pane>.monaco-editor-shell{margin:0 8px 8px;min-height:0}.endpoint-editor-toolbar{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:5px;padding:4px 7px;background:var(--deep);border-bottom:1px solid var(--line);min-height:32px;color:var(--muted2);font-size:10px;letter-spacing:.5px}.endpoint-editor-toolbar>span{margin-right:auto}.endpoint-editor-toolbar .icon-button{height:24px;min-width:25px}.monaco-surface{flex:1 1 0;min-height:0;min-width:0;position:relative;width:100%;overflow:hidden}.monaco-surface>.monaco-editor{position:absolute!important;inset:0}.monaco-diagnostics{flex:0 0 auto;border-top:1px solid var(--line);padding:7px 8px;display:flex;align-items:flex-start;gap:6px;color:var(--green);background:var(--deep);font-size:10px;line-height:1.4;max-height:62px;overflow:auto}.monaco-diagnostics.has-errors{color:var(--amber)}.monaco-diagnostics svg{flex-shrink:0}.editor-fallback{flex:1;min-height:160px;display:flex;flex-direction:column;padding:5px;min-width:0}.editor-fallback textarea{height:100%;flex:1}.response-header-search input{width:100%;border:1px solid var(--line);background:var(--input);color:var(--text);font-size:11px;border-radius:5px;padding:7px 9px;margin-bottom:10px}
+
+/* Postman-benchmark request editor improvements. */
+.editor-actions,.response-actions{display:flex;align-items:center;gap:6px}
+.bulk-editor textarea,.notes-editor textarea{width:100%;min-height:160px;resize:vertical;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--text);font:12px/1.6 ui-monospace,monospace;box-sizing:border-box}
+.notes-editor textarea{min-height:200px}
+.notes-editor .subheading small{font-size:10px;color:var(--muted2)}
+.request-field{display:flex;flex-direction:column;gap:6px;margin:12px 0;color:var(--text);font-size:11px;font-weight:600}
+.request-field input,.request-field select{width:100%;min-width:0;box-sizing:border-box;background:var(--input);border:1px solid var(--line);border-radius:5px;color:var(--text);padding:8px;font:12px ui-monospace,monospace}
+.auth-field{display:flex;gap:5px;align-items:center}
+.auth-field input{flex:1}
+.auth-editor .subheading svg{color:var(--accent)}
+.response-actions{margin-left:auto;white-space:nowrap}
+.response-actions button{padding:4px!important;min-width:24px}
+.response-actions small{font-size:10px;color:var(--muted)}
+.assertion-row{background:var(--deep);border:1px solid var(--line);border-radius:6px;padding:9px;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.assertion-top{display:flex;gap:6px}
+.assertion-top select,.assertion-row input{background:var(--input);border:1px solid var(--line);border-radius:5px;padding:7px;color:var(--text);font-size:12px;min-width:0;width:100%}
+.test-result{display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid var(--line);padding:10px 0;color:var(--text);font-size:12px}
+.test-result small{display:block;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
+.editor-split.stacked{grid-template-columns:minmax(0,1fr)!important}
+.editor-split.stacked .splitter{cursor:row-resize}
+.editor-split.stacked .splitter:after{left:32%;right:32%;top:3px;bottom:auto;width:auto;height:1px}
+.editor-split.stacked .splitter:hover:after,.editor-split.stacked .splitter:focus:after{width:auto;height:2px}
+.layout-toggle{flex-shrink:0;min-width:28px;height:25px}
+.request-pane .section-tabs{gap:2px;padding-left:6px;padding-right:6px}
+.request-pane .section-tabs button{padding:0 6px}
+.collection-run-modal .modal-header p{color:var(--muted);font-size:12px;margin:4px 0}
+.collection-run-list{max-height:240px;overflow:auto;margin:10px 0;border:1px solid var(--line);border-radius:6px}
+.collection-run-list>p{padding:10px}
+.collection-run-row{display:flex;gap:3px;padding:7px;border-bottom:1px solid var(--line);align-items:center}
+.collection-run-row:last-child{border-bottom:0}
+.collection-run-row label{display:flex;flex:1;gap:8px;align-items:flex-start;min-width:0;font-size:12px;color:var(--text)}
+.collection-run-row input{accent-color:var(--accent);flex-shrink:0}
+.collection-run-row span{overflow-wrap:anywhere}
+.collection-run-row small{display:block;color:var(--amber);font-size:10px}

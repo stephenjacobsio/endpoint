@@ -105,6 +105,27 @@ public static class WorkspaceValidation
             if (request.TimeoutSeconds is < 1 or > 30) throw Invalid("Request timeout must be from 1 to 30 seconds.");
             ValidateKeyValues(request.Query, "Query");
             ValidateKeyValues(request.Headers, "Header");
+            if (request.Description is not null) ValidateText(request.Description, 8000, "Request notes");
+            if (request.Assertions is { } assertions)
+            {
+                ValidateItems(assertions, 20, "request tests");
+                foreach (var assertion in assertions)
+                {
+                    if (assertion.Type is not ("status" or "time" or "header" or "body" or "json"))
+                        throw Invalid("Unsupported response test type.");
+                    ValidateText(assertion.Key, 512, "Response test key");
+                    ValidateText(assertion.Expected, 4096, "Response test expectation");
+                }
+            }
+            if (request.Auth is { } auth)
+            {
+                if (auth.Type is not ("none" or "bearer" or "basic" or "apiKey") ||
+                    auth.Location is not (null or "header" or "query"))
+                    throw Invalid("Unsupported request authentication configuration.");
+                ValidateText(auth.Username ?? "", 4096, "Auth username");
+                ValidateText(auth.Value ?? "", 4096, "Auth credential");
+                ValidateText(auth.Key ?? "", 128, "Auth key name");
+            }
         }
     }
 

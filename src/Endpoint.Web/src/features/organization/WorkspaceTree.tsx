@@ -5,9 +5,9 @@ import type { Collection, Folder, ItemRef, Target, WorkspaceDocument, WorkspaceR
 interface Props {
   document:WorkspaceDocument; activeId:string
   onOpen:(id:string)=>void; onNewCollection:()=>void; onNewFolder:(target:Target)=>void; onNewRequest:(target:Target)=>void
-  onRename:(item:ItemRef)=>void; onDelete:(item:ItemRef)=>void; onMove:(id:string)=>void
+  onRename:(item:ItemRef)=>void; onDelete:(item:ItemRef)=>void; onMove:(id:string)=>void; onDuplicate:(id:string)=>void; onRunCollection:(id:string)=>void
 }
-export function WorkspaceTree({document,activeId,onOpen,onNewCollection,onNewFolder,onNewRequest,onRename,onDelete,onMove}:Props){
+export function WorkspaceTree({document,activeId,onOpen,onNewCollection,onNewFolder,onNewRequest,onRename,onDelete,onMove,onDuplicate,onRunCollection}:Props){
   const [search,setSearch]=useState('')
   const [closed,setClosed]=useState<Set<string>>(new Set())
   const [menu,setMenu]=useState<string|null>(null)
@@ -18,9 +18,10 @@ export function WorkspaceTree({document,activeId,onOpen,onNewCollection,onNewFol
     const key=item.kind+':'+item.id
     return <div className="tree-action-wrap"><button className="tree-action icon-button" aria-label={'Actions for '+(item.kind==='collection'?document.collections.find(c=>c.id===item.id)?.name:item.kind==='folder'?document.folders.find(f=>f.id===item.id)?.name:document.requests.find(r=>r.id===item.id)?.name)} aria-expanded={menu===key} onClick={()=>setMenu(menu===key?null:key)}><MoreHorizontal size={15}/></button>
       {menu===key&&<><button className="tree-menu-backdrop" aria-label="Close menu" onClick={()=>setMenu(null)}/><div className="tree-menu" role="menu">
+        {item.kind==='collection'&&<button role="menuitem" onClick={()=>{setMenu(null);onRunCollection(item.id)}}>Run collection</button>}
         {target&&<><button role="menuitem" onClick={()=>{setMenu(null);onNewRequest(target)}}>New request</button><button role="menuitem" onClick={()=>{setMenu(null);onNewFolder(target)}}>New folder</button></>}
         <button role="menuitem" onClick={()=>{setMenu(null);onRename(item)}}>Rename</button>
-        {item.kind==='request'&&<button role="menuitem" onClick={()=>{setMenu(null);onMove(item.id)}}>Move to…</button>}
+        {item.kind==='request'&&<><button role="menuitem" onClick={()=>{setMenu(null);onDuplicate(item.id)}}>Duplicate</button><button role="menuitem" onClick={()=>{setMenu(null);onMove(item.id)}}>Move to…</button></>}
         <button role="menuitem" className="danger-text" onClick={()=>{setMenu(null);onDelete(item)}}>Delete</button>
       </div></>}
     </div>
