@@ -1,4 +1,4 @@
-import { BookOpen, Braces, Globe2, Layers3, ListTree, Play, ArrowDownUp, Server, ShieldCheck } from 'lucide-react'
+import { BookOpen, Braces, Globe2, Layers3, ListTree, Play, ArrowDownUp, Server, Settings2, ShieldCheck } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -55,6 +55,22 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <div className="docs-card"><Braces size={20} /><h4>MCP</h4><p>Manage Streamable HTTP server configurations and, when self-hosted, explore tools, resources and prompts.</p></div>
       </div>
       {publicDemo && <Note><strong>Public demo:</strong> Real REST execution is limited to supported HTTPS destinations and routes on <ExternalLink href={jsonPlaceholder}>JSONPlaceholder</ExternalLink>. Its POST, PUT, PATCH and DELETE operations do not persist changes upstream. MCP configuration can be explored, but outbound MCP operations are unavailable. Self-host Endpoint to use authorized APIs and MCP servers. Never enter confidential data in a public demo.</Note>}
+    </>
+  },
+  {
+    id: 'app-settings', title: 'App settings', label: 'PREFERENCES / ACCOUNT', icon: Settings2,
+    description: 'Customize Endpoint once and carry your preferences across your workspaces.',
+    content: <>
+      <div className="docs-card">
+        <h3>Appearance and request defaults</h3>
+        <p>Open the gear icon in the top bar. Choose a light or dark theme, arrange the request and response panes side by side or stacked, and set the default timeout for newly created requests (1–30 seconds).</p>
+        <p>Choose <strong>Save changes</strong> to save these settings to your account. A change to the default timeout never alters existing requests. Use Reset defaults followed by Save changes to return to the original preferences.</p>
+      </div>
+      <div className="docs-card">
+        <h3>A few useful shortcuts</h3>
+        <p>Ctrl/Cmd+Enter sends a request. Ctrl/Cmd+Shift+Enter opens the request runner. Ctrl/Cmd+S saves the workspace. Settings also shows account identity, service version and current connection status.</p>
+        <p>Choose Manage 2FA under Account & security to configure two-factor authentication. The same security screen is available from the avatar menu in the top-right corner.</p>
+      </div>
     </>
   },
   {

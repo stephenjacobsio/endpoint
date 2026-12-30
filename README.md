@@ -90,6 +90,12 @@ In a request, choose **Body → GraphQL**. Enter the actual GraphQL endpoint URL
 
 Click **Inspect schema** to explicitly send an introspection query using the same URL and authorization. The actual response appears in the response inspector without changing your draft or running request assertions. GraphQL errors can accompany HTTP 200 responses; inspect the response data and errors. GraphQL subscriptions, automatic schema completion, and GraphQL-specific import/export are not supported. Sanitized exports omit GraphQL bodies because operation text may contain inline credentials. The public Render demo supports saving GraphQL configurations, but live GraphQL execution requires self-hosting.
 
+## App settings
+
+Open the gear icon in the top bar to change your color theme, request/response layout, and new-request timeout (1–30 seconds), then click **Save changes**. These non-sensitive preferences are stored per account and shared across your named workspaces; sign out and back in to retain them. Existing saved requests retain their own timeout. The quick theme and layout controls in the workbench save the corresponding preference immediately. **Reset defaults** restores dark theme, side-by-side panels and a 15-second default when saved.
+
+Settings also lists keyboard shortcuts, your signed-in account, backend/database status and app version. Choose **Manage 2FA** under Account & security or use the avatar menu to configure an authenticator app and one-time recovery codes.
+
 ## Organize your workspace
 
 Use the header workspace selector to switch between named workspaces. Create a new workspace using **+**, rename it with the pencil, or delete it with the trash icon. Save drafts before switching; unsaved changes require explicit discard confirmation. Collections, requests, environments, REST history and MCP servers, connections and logs are scoped to each workspace. All new accounts and workspaces start empty, with no example collections, requests, environments or MCP server configurations. Existing account data migrates into a **Default workspace** without losing saved drafts or history. Deleting a workspace permanently removes its records; keep at least one workspace. Each browser tab retains its selected workspace across reloads.

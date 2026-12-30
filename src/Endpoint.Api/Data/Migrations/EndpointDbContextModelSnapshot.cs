@@ -76,6 +76,13 @@ namespace Endpoint.Api.Data.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<int>("DefaultTimeoutSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Layout")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Theme")
                         .IsRequired()
                         .HasColumnType("text");
