@@ -23,6 +23,8 @@ import { deleteItem, folderPath, moveRequest, renameItem } from './features/orga
 import type { Target, WorkspaceRequest } from './features/organization/workspace-model'
 import './features/organization/organization.css'
 import { McpWorkspace } from './features/mcp/McpWorkspace'
+import { DocumentationButton } from './features/docs/DocumentationButton'
+import { AccountMenu } from './features/auth/AccountMenu'
 
 const methods:Method[]=['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']
 const methodText=(m:Method)=>m==='DELETE'?'DEL':m
@@ -182,7 +184,7 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
   function toggleTheme(){const next=theme==='dark'?'light':'dark';setTheme(next);if(!demoMode&&health?.status==='healthy')void saveTheme(next).catch(()=>{})}
   useEffect(()=>{
     function shortcuts(event:KeyboardEvent){
-      if(event.isComposing||event.repeat||runner||settings||renaming||organizationAction||exchange)return
+      if(event.isComposing||event.repeat||runner||settings||renaming||organizationAction||exchange||document.querySelector('.docs-dialog[open]'))return
       if(workspace==='rest'&&tabs.length>0&&(event.ctrlKey||event.metaKey)&&event.key==='Enter'){
         event.preventDefault();event.stopPropagation()
         if(event.shiftKey)openRequestRunner()
@@ -210,11 +212,15 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
         </div>}
         <div className="status-pulse" title={health?.checkedAt??'Live API health'}><span className={'status-dot '+(healthy?'green':checking?'amber':'muted')}></span><span>{status}</span></div>
         <div className="separator"/>
+        <DocumentationButton publicDemo={publicDemo} />
         <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
         <button className="icon-button" title="Settings" aria-label="Settings" onClick={()=>setSettings(true)}><Settings2 size={17}/></button>
         {publicDemo && <span className="demo-label" title="Public demo sends real REST requests to JSONPlaceholder; upstream writes are simulated. MCP connections are disabled on the public site.">PUBLIC DEMO</span>}
-        {demoMode ? <span className="demo-label" title="Offline workspace preview; not authenticated">UI DEMO</span> : <div className="avatar" title={accountName ?? 'Local owner'}>{(accountName ?? 'EP').slice(0,2).toUpperCase()}</div>}
-        {onExit && <button className="icon-button exit-button" aria-label={demoMode?'Exit preview':'Sign out'} title={demoMode?'Exit preview':'Sign out'} disabled={exitPending} onClick={()=>{if((organization.dirty||mcpDirty)&&!demoMode)setOrganizationAction({type:'signout'});else void onExit()}}><LogOut size={17}/></button>}
+        {demoMode ? <>
+          <span className="demo-label" title="Offline workspace preview; not authenticated">UI DEMO</span>
+          {onExit && <button className="icon-button exit-button" aria-label="Exit preview" title="Exit preview" disabled={exitPending} onClick={()=>void onExit()}><LogOut size={17}/></button>}
+        </> : <AccountMenu accountName={accountName ?? 'Local owner'} pending={exitPending}
+          onLogout={onExit ? ()=>{if(organization.dirty||mcpDirty)setOrganizationAction({type:'signout'});else void onExit()} : undefined} />}
       </div>
     </header>
 

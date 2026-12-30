@@ -6,6 +6,7 @@ import App from '../../App'
 import { authMutation, getAuthStatus } from './auth-api'
 import type { AuthStatus } from './auth-api'
 import './auth.css'
+import { DocumentationButton } from '../docs/DocumentationButton'
 
 type Connection = 'checking' | 'ready' | 'offline'
 
@@ -172,6 +173,7 @@ export function AuthGate() {
           {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST requests go to JSONPlaceholder (mutations are not stored upstream); MCP connections are disabled on the public site. Do not enter confidential data.</p>}
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password. Additional registration is disabled.' : 'Authentication is managed by the server.'}</p>
         </>}
+        <DocumentationButton className="auth-docs-trigger" publicDemo={session?.publicDemo} />
       </div>
       <div className="auth-footer"><span className="status-dot violet"/> Endpoint v{version} <span>Self-hosted • Private by design</span></div>
     </section>
