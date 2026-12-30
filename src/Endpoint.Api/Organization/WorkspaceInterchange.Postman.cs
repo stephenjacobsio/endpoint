@@ -80,9 +80,11 @@ public sealed partial class WorkspaceInterchange
     {
         var items = new JsonArray();
         var collections = workspace.Collections ?? [];
+        var folderIndex = (workspace.Folders ?? []).ToLookup(f => (f.CollectionId, f.ParentFolderId));
+        var requestIndex = (workspace.Requests ?? []).ToLookup(r => (r.CollectionId, r.FolderId));
         foreach (var collection in collections)
         {
-            var children = ExportPostmanFolder(workspace, collection.Id, null, 0, new HashSet<string>(), warnings);
+            var children = ExportPostmanFolder(folderIndex, requestIndex, collection.Id, null, 0, new HashSet<string>(), warnings);
             if (collections.Length == 1)
                 items = children;
             else
@@ -110,22 +112,23 @@ public sealed partial class WorkspaceInterchange
         };
     }
 
-    private static JsonArray ExportPostmanFolder(WorkspaceDocument workspace, string collectionId, string? folderId,
+    private static JsonArray ExportPostmanFolder(ILookup<(string, string?), WorkspaceFolder> folderIndex,
+        ILookup<(string, string?), WorkspaceRequest> requestIndex, string collectionId, string? folderId,
         int depth, HashSet<string> visited, HashSet<string> warnings)
     {
         if (depth > MaxDepth) throw new WorkspaceValidationException("Folder hierarchy exceeds the export nesting limit.");
         var items = new JsonArray();
-        foreach (var folder in (workspace.Folders ?? []).Where(f => f.CollectionId == collectionId && f.ParentFolderId == folderId))
+        foreach (var folder in folderIndex[(collectionId, folderId)])
         {
             if (!visited.Add(folder.Id)) throw new WorkspaceValidationException("Folder hierarchy contains a cycle.");
             items.Add(new JsonObject
             {
                 ["name"] = SafeName(folder.Name),
-                ["item"] = ExportPostmanFolder(workspace, collectionId, folder.Id, depth + 1, visited, warnings)
+                ["item"] = ExportPostmanFolder(folderIndex, requestIndex, collectionId, folder.Id, depth + 1, visited, warnings)
             });
             visited.Remove(folder.Id);
         }
-        foreach (var request in (workspace.Requests ?? []).Where(r => r.CollectionId == collectionId && r.FolderId == folderId))
+        foreach (var request in requestIndex[(collectionId, folderId)])
         {
             if (!Methods.Contains(request.Method)) continue;
             var url = SanitizeUrl(request.Url, warnings, out var urlQuery);

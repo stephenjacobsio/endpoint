@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Expand the HTTP workbench with optional Bearer, Basic and API-key auth, bulk parameters and headers, request notes, duplicated requests, automatic content types, cancellation, code generation, response downloads, and an explicit no-environment choice.
+- Run declarative response assertions against actual responses and execute selected collection requests sequentially; preserve the existing configurable repeated-request traffic runner and write confirmation.
+- Add a choice of side-by-side or stacked editor layout and Ctrl/Cmd+S, while retaining the original dark/light interface.
+- Add persisted GraphQL query, mutation and variable editing, named operations and explicit live schema introspection on self-hosted instances, with the same guarded HTTP transport.
+- Add optional authenticator-app TOTP and single-use recovery codes, with protected secrets, password-confirmed enrollment/disabling, replay prevention, rate limits and session invalidation.
+- Index collection and folder relationships for linear-time UI traversal and Postman export, retaining collection boundaries, ordering and cycle handling.
+- Keep all new workspace/request drafts blank and remove hardcoded sample request URLs and payloads from in-app documentation. Test fixtures remain isolated from the application.
 
 ## 0.7.0 — Workspaces and live demo (2026-12-29)
 - Start every new account and workspace empty, retaining existing saved data; remove the persistent public demo notice from the workbench.

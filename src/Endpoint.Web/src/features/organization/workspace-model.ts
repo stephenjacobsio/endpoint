@@ -21,12 +21,44 @@ export interface Target {collectionId:string;folderId?:string|null}
 export type ItemRef={kind:'collection'|'folder'|'request';id:string}
 export const emptyWorkspace=():WorkspaceDocument=>({collections:[],folders:[],requests:[],environments:[],selectedEnvironmentId:null})
 
+/** Build adjacency lists once, then traverse each folder/request at most once.
+ *  IDs are unique across each entity type; group by collection and parent to
+ *  preserve collection boundaries even while rendering uncommitted edits. */
+export function workspaceIndex(folders:Folder[],requests:WorkspaceRequest[]) {
+  const parentKey=(collectionId:string,folderId?:string|null)=>collectionId+':'+(folderId??'')
+  const folderChildren=new Map<string,Folder[]>()
+  const requestChildren=new Map<string,WorkspaceRequest[]>()
+  const foldersById=new Map<string,Folder>()
+  for(const folder of folders){
+    foldersById.set(folder.id,folder)
+    const key=parentKey(folder.collectionId,folder.parentFolderId)
+    const siblings=folderChildren.get(key)
+    if(siblings)siblings.push(folder);else folderChildren.set(key,[folder])
+  }
+  for(const request of requests){
+    const key=parentKey(request.collectionId,request.folderId)
+    const siblings=requestChildren.get(key)
+    if(siblings)siblings.push(request);else requestChildren.set(key,[request])
+  }
+  return {
+    foldersById,
+    childFolders:(collectionId:string,folderId?:string|null):readonly Folder[]=>folderChildren.get(parentKey(collectionId,folderId))??[],
+    childRequests:(collectionId:string,folderId?:string|null):readonly WorkspaceRequest[]=>requestChildren.get(parentKey(collectionId,folderId))??[],
+  }
+}
 export function descendants(document:WorkspaceDocument,folderId:string):Set<string>{
+  const index=workspaceIndex(document.folders,[])
   const result=new Set<string>([folderId])
-  let changed=true
-  while(changed){
-    changed=false
-    for(const folder of document.folders)if(folder.parentFolderId&&result.has(folder.parentFolderId)&&!result.has(folder.id)){result.add(folder.id);changed=true}
+  const root=index.foldersById.get(folderId)
+  if(!root)return result
+  const pending=[folderId]
+  while(pending.length){
+    const parent=pending.pop()!
+    for(const folder of index.childFolders(root.collectionId,parent)){
+      if(result.has(folder.id))continue
+      result.add(folder.id)
+      pending.push(folder.id)
+    }
   }
   return result
 }
@@ -55,9 +87,10 @@ export function renameItem(document:WorkspaceDocument,item:ItemRef,name:string):
 export function folderPath(document:WorkspaceDocument,folderId:string):string{
   const names:string[]=[]
   const seen=new Set<string>()
-  let current=document.folders.find(f=>f.id===folderId)
-  while(current&&!seen.has(current.id)){seen.add(current.id);names.unshift(current.name);current=document.folders.find(f=>f.id===current?.parentFolderId)}
-  return names.join(' / ')
+  const lookup=new Map(document.folders.map(f=>[f.id,f]))
+  let current=lookup.get(folderId)
+  while(current&&!seen.has(current.id)){seen.add(current.id);names.push(current.name);current=current.parentFolderId?lookup.get(current.parentFolderId):undefined}
+  return names.reverse().join(' / ')
 }
 export function uniqueImportedName(name:string,used:Set<string>):string{
   const original=name.trim()||'Imported item'
@@ -78,11 +111,12 @@ export function selectWorkspaceSubset(
   const includedCollectionIds=new Set([...collectionIds,...requests.map(r=>r.collectionId)])
   const collections=document.collections.filter(c=>includedCollectionIds.has(c.id))
   const folderIds=new Set<string>()
+  const folderLookup=new Map(document.folders.map(f=>[f.id,f]))
   for(const request of requests){
-    let folder=document.folders.find(f=>f.id===request.folderId)
+    let folder=request.folderId?folderLookup.get(request.folderId):undefined
     while(folder&&!folderIds.has(folder.id)){
       folderIds.add(folder.id)
-      folder=document.folders.find(f=>f.id===folder?.parentFolderId)
+      folder=folder.parentFolderId?folderLookup.get(folder.parentFolderId):undefined
     }
   }
   for(const folder of document.folders)if(collectionIds.has(folder.collectionId))folderIds.add(folder.id)
@@ -102,8 +136,9 @@ export function mergeImportedWorkspace(
   const selectedRequests=candidate.requests.filter(r=>requestIds.has(r.id))
   const selectedCollections=new Set([...collectionIds,...selectedRequests.map(r=>r.collectionId)])
   const neededFolders=new Set<string>()
+  const folderLookup=new Map(candidate.folders.map(f=>[f.id,f]))
   for(const request of selectedRequests){
-    let folder=candidate.folders.find(f=>f.id===request.folderId)
+    let folder=request.folderId?folderLookup.get(request.folderId):undefined
     while(folder&&!neededFolders.has(folder.id)){neededFolders.add(folder.id);folder=candidate.folders.find(f=>f.id===folder?.parentFolderId)}
   }
   // Explicitly selected collections also preserve their empty folder structure.

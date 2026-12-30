@@ -54,6 +54,21 @@ export async function testWorkspaceInterchange(call) {
     assert.equal(roundTrip.workspace.requests[0].method, 'POST')
   }
 
+  // Indexed export preserves order, nesting and collection boundaries.
+  const indexed = await importDocument('postman', {
+    info:{ name:'Collection A', schema:postman.info.schema },
+    item:[{name:'First Folder',item:[{name:'Nested Request',request:'https://postman-echo.com/get'}]},
+      {name:'Second Folder',item:[]},{name:'Root Request',request:'https://postman-echo.com/get'}]
+  })
+  const multi = structuredClone(indexed.workspace)
+  multi.collections.push({id:'collection-b',name:'Collection B'})
+  multi.requests.push({...multi.requests[0],id:'request-b',collectionId:'collection-b',folderId:null,name:'Second Collection Request'})
+  const indexedExport=JSON.parse((await exportDocument('postman',multi)).document)
+  assert.deepEqual(indexedExport.item.map(item=>item.name),['Collection A','Collection B'])
+  assert.deepEqual(indexedExport.item[0].item.map(item=>item.name),['First Folder','Second Folder','Root Request'])
+  assert.equal(indexedExport.item[0].item[0].item[0].name,'Nested Request')
+  assert.deepEqual(indexedExport.item[1].item.map(item=>item.name),['Second Collection Request'])
+
   // Test export of actual saved drafts, not just already-sanitized imports.
   const unsanitized = structuredClone(imported.workspace)
   unsanitized.requests[0].url = 'https://user:export-url-secret@example.test/records?token=export-query-secret'
