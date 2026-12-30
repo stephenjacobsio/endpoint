@@ -38,7 +38,8 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
 
     public async Task<WorkspaceSnapshot> SaveAsync(int ownerId, WorkspaceSnapshot input, CancellationToken ct)
     {
-        var json = WorkspaceValidation.ValidateAndSerialize(input.Workspace);
+        var workspace = PrepareWorkspace(input.Workspace);
+        var json = WorkspaceValidation.ValidateAndSerialize(workspace);
         var row = await db.SavedWorkspaces.SingleOrDefaultAsync(w => w.OwnerId == ownerId, ct);
         if (row is null || row.Revision != input.Revision) throw new WorkspaceConflictException();
         row.ProtectedDocument = protector.Protect(json);
@@ -46,7 +47,7 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
         row.UpdatedAt = DateTimeOffset.UtcNow;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw new WorkspaceConflictException(); }
-        return new WorkspaceSnapshot(row.Revision, input.Workspace);
+        return new WorkspaceSnapshot(row.Revision, workspace);
     }
 
     private WorkspaceSnapshot Decode(SavedWorkspace row)
@@ -55,6 +56,12 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
         var json = protector.Unprotect(row.ProtectedDocument);
         var workspace = JsonSerializer.Deserialize<WorkspaceDocument>(json, WorkspaceValidation.JsonOptions)
             ?? throw new InvalidOperationException("Saved workspace cannot be decoded.");
-        return new WorkspaceSnapshot(row.Revision, workspace);
+        return new WorkspaceSnapshot(row.Revision, PrepareWorkspace(workspace));
+    }
+
+    private WorkspaceDocument PrepareWorkspace(WorkspaceDocument workspace)
+    {
+        var normalized = WorkspaceValidation.NormalizeEnvironmentVariables(workspace);
+        return mode.PublicDemo ? WorkspaceDefaults.UpgradePublicDemo(normalized) : WorkspaceDefaults.RemovePrivatePlaceholderOrigins(normalized);
     }
 }

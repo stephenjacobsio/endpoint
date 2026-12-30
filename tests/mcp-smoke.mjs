@@ -39,10 +39,12 @@ async function verifyMcp() {
   const fixture = await startMcpFixture({ testMode: true })
   try {
     const initial = await call('/mcp/servers')
-    assert(initial.servers.some(s => s.id === 'local-mcp-demo'))
+    assert.deepEqual(initial.servers, [], 'Fresh MCP workspace should be empty')
     const desired = structuredClone(initial)
-    const demo = desired.servers.find(s => s.id === 'local-mcp-demo')
-    demo.headers = [{ key: 'X-MCP-Test', value: fixtureSecret, enabled: true }]
+    desired.servers.push({
+      id: 'local-mcp-demo', name: 'CI fixture', url: 'http://localhost:5001/mcp',
+      headers: [{ key: 'X-MCP-Test', value: fixtureSecret, enabled: true }]
+    })
     desired.servers.push(
       { id: 'mcp-sse', name: 'SSE test', url: 'http://localhost:5001/mcp-sse', headers: [] },
       { id: 'mcp-redirect', name: 'Redirect test', url: 'http://localhost:5001/redirect', headers: [] },

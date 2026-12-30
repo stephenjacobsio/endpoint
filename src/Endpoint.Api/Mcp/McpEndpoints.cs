@@ -52,6 +52,7 @@ public static class McpEndpoints
         mcp.MapPost("/connect", async (HttpContext context, ConnectRequest input, McpServerStore store, McpConnectionRegistry registry, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
             var owner = OrganizationEndpoints.OwnerId(context);
             var config = (await store.GetAsync(owner, ct)).Servers.SingleOrDefault(server => server.Id == input.ServerId);
             if (config is null) return Results.NotFound(new { error = "Save an MCP server configuration before connecting." });
@@ -71,18 +72,21 @@ public static class McpEndpoints
         mcp.MapPost("/connections/{id}/tools/call", async (HttpContext context, string id, ToolCallRequest input, McpConnectionRegistry registry, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
             try { return Results.Ok(await registry.CallToolAsync(OrganizationEndpoints.OwnerId(context), id, input.Name, input.Arguments, input.Confirmed, ct)); }
             catch (McpConnectionException ex) { return Error(ex); }
         }).RequireRateLimiting("mcp-operation");
         mcp.MapPost("/connections/{id}/resources/read", async (HttpContext context, string id, ResourceReadRequest input, McpConnectionRegistry registry, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
             try { return Results.Ok(await registry.ReadResourceAsync(OrganizationEndpoints.OwnerId(context), id, input.Uri, ct)); }
             catch (McpConnectionException ex) { return Error(ex); }
         }).RequireRateLimiting("mcp-operation");
         mcp.MapPost("/connections/{id}/prompts/get", async (HttpContext context, string id, PromptGetRequest input, McpConnectionRegistry registry, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
+            if (app.Services.GetRequiredService<DeploymentMode>().PublicDemo) return PublicDemoDisabled();
             try { return Results.Ok(await registry.GetPromptAsync(OrganizationEndpoints.OwnerId(context), id, input.Name, input.Arguments, ct)); }
             catch (McpConnectionException ex) { return Error(ex); }
         }).RequireRateLimiting("mcp-operation");
@@ -96,6 +100,7 @@ public static class McpEndpoints
         });
     }
 
+    private static IResult PublicDemoDisabled() => Results.Json(new { error = DemoMcpTransport.ConnectionDisabled }, statusCode: 403);
     private static IResult Error(McpConnectionException ex) => Results.Json(new { error = ex.Message }, statusCode: ex.StatusCode);
     public sealed record ConnectRequest(string? ServerId);
     public sealed record ToolCallRequest(string? Name, JsonElement Arguments, bool Confirmed);

@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Endpoint.Api.Data;
-using Endpoint.Api.Demo;
 using Endpoint.Api.Organization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +21,7 @@ public sealed class McpSavedServers
 }
 
 /// <summary>Encrypted owner configurations with optimistic revisions. Saving never contacts a server.</summary>
-public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider protection, DeploymentMode mode)
+public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider protection)
 {
     private readonly IDataProtector protector = protection.CreateProtector("Endpoint.McpServers.v1");
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -33,7 +32,7 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
         var row = await db.McpSavedServers.AsNoTracking().SingleOrDefaultAsync(s => s.OwnerId == ownerId, ct);
         if (row is not null) return Decode(row);
 
-        McpServerConfig[] initial = [new("local-mcp-demo", mode.PublicDemo ? "Public MCP Demo (simulated)" : "Local MCP Demo", mode.PublicDemo ? "https://api.example.test/mcp" : "http://localhost:5001/mcp", [])];
+        McpServerConfig[] initial = [];
         row = new McpSavedServers
         {
             OwnerId = ownerId,
@@ -54,7 +53,8 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
 
     public async Task<McpServerSnapshot> SaveAsync(int ownerId, McpServerSnapshot input, CancellationToken ct)
     {
-        var json = ValidateAndSerialize(input.Servers);
+        var servers = input.Servers is null ? null : RemoveUntouchedLegacyProfile(input.Servers);
+        var json = ValidateAndSerialize(servers);
         var row = await db.McpSavedServers.SingleOrDefaultAsync(s => s.OwnerId == ownerId, ct);
         if (row is null || row.Revision != input.Revision) throw new McpConflictException();
         row.ProtectedDocument = protector.Protect(json);
@@ -62,15 +62,22 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
         row.UpdatedAt = DateTimeOffset.UtcNow;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw new McpConflictException(); }
-        return new McpServerSnapshot(row.Revision, input.Servers);
+        return new McpServerSnapshot(row.Revision, servers!);
     }
 
     private McpServerSnapshot Decode(McpSavedServers row)
     {
         var servers = JsonSerializer.Deserialize<McpServerConfig[]>(protector.Unprotect(row.ProtectedDocument), JsonOptions)
             ?? throw new InvalidOperationException("Saved MCP configurations cannot be decoded.");
-        return new McpServerSnapshot(row.Revision, servers);
+        return new McpServerSnapshot(row.Revision, RemoveUntouchedLegacyProfile(servers));
     }
+
+    // Match old shipped profiles exactly; preserve user-edited or user-created
+    // configurations even if they use the same endpoint.
+    private static McpServerConfig[] RemoveUntouchedLegacyProfile(McpServerConfig[] servers) =>
+        servers.Where(server => server is null || server.Id != "local-mcp-demo" || server.Headers is not { Length: 0 } ||
+            !((server.Name == "Local MCP Demo" && server.Url == "http://localhost:5001/mcp") ||
+              (server.Name == "Public MCP Demo (simulated)" && server.Url == "https://api.example.test/mcp"))).ToArray();
 
     private static string ValidateAndSerialize(McpServerConfig[]? servers)
     {

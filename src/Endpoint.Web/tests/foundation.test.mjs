@@ -6,10 +6,11 @@ test('REST and MCP execution require a real authenticated backend',async()=>{
   assert.match(source,/canExecute=!demoMode&&healthy/)
   assert.match(source,/disabled=\{!canExecute\|\|execution\?\.pending\}/)
   const mcp=await readFile(new URL('../src/features/mcp/McpWorkspace.tsx',import.meta.url),'utf8')
-  assert.match(mcp,/canConnect=!demoMode&&networkReady&&store.loaded/)
+  assert.match(mcp,/canConnect=!demoMode&&!publicDemo&&networkReady&&store.loaded/)
   assert.match(mcp,/disabled=\{!canConnect\}/)
   const viewer=await readFile(new URL('../src/features/rest/ResponseViewer.tsx',import.meta.url),'utf8')
-  assert.match(viewer,/Sample data only. No HTTP request has been sent/)
+  assert.doesNotMatch(viewer,/exampleResponse|Illustrative response|coffee-card/)
+  assert.match(viewer,/No response yet/)
 })
 test('health client checks real API and rejects HTML fallback',async()=>{
   const source=await readFile(new URL('../src/services/api.ts',import.meta.url),'utf8')

@@ -40,8 +40,8 @@ export function latencyStats(results: RunResult[]) {
 }
 export const durationUpperBound = (count: number, interval: number, timeout: number) => count * timeout + (count - 1) * interval
 
-export function resolveRequestUrl(raw: string, base: string, query: KeyValue[]): string {
-  const value = raw.trim().replaceAll('{{baseUrl}}', base)
+export function resolveRequestUrl(raw: string, query: KeyValue[]): string {
+  const value = raw.trim()
   if (!value || value.includes('{{')) throw new Error('Enter an absolute HTTP or HTTPS URL or resolve all variables.')
   let url: URL
   try { url = new URL(value) } catch { throw new Error('Enter a valid absolute HTTP or HTTPS URL.') }

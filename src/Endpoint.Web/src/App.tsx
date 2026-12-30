@@ -9,7 +9,7 @@ import { LazyEditor } from './features/rest/LazyEditor'
 import type { EditorLanguage } from './features/rest/MonacoTextEditor'
 import { EnvironmentEditor } from './features/rest/EnvironmentEditor'
 import { RequestName } from './features/rest/RequestName'
-import { buildEnvironment, resolveTemplate } from './features/rest/templates'
+import { buildEnvironment, environmentRows, resolveTemplate } from './features/rest/templates'
 import { executeRequest, resolveRequestUrl } from './features/rest/rest-api'
 import type { KeyValue, RestRequest, RestResponse } from './features/rest/rest-api'
 import './features/rest/rest.css'
@@ -106,17 +106,17 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
   const setHeaders=(update:KeyValueUpdate)=>organization.setDocument(old=>({...old,requests:old.requests.map(r=>r.id===draft.id?{...r,headers:update(r.headers)}:r)}))
   const setTimeoutSeconds=(timeout:number)=>updateDraft({timeoutSeconds:timeout})
   let environmentDiagnostic=''
-  try{buildEnvironment(selectedEnvironment?.baseUrl??'',selectedEnvironment?.variables)}catch(cause){environmentDiagnostic=cause instanceof Error?cause.message:'Invalid environment variables.'}
+  try{buildEnvironment(environmentRows(selectedEnvironment?.baseUrl,selectedEnvironment?.variables))}catch(cause){environmentDiagnostic=cause instanceof Error?cause.message:'Invalid environment variables.'}
   const setEnv=(id:string)=>organization.setDocument(old=>({...old,selectedEnvironmentId:id}))
   const updateEnvironment=(change:Partial<NonNullable<typeof selectedEnvironment>>)=>organization.setDocument(old=>({...old,environments:old.environments.map(e=>e.id===env?{...e,...change}:e)}))
   let resolvedUrl=''
   let requestDiagnostic=''
   function buildRestRequest():RestRequest {
     if(!Number.isInteger(draft.timeoutSeconds)||draft.timeoutSeconds<1||draft.timeoutSeconds>30)throw new Error('Timeout must be between 1 and 30 seconds.')
-    const variables=buildEnvironment(selectedEnvironment?.baseUrl??'',selectedEnvironment?.variables)
+    const variables=buildEnvironment(environmentRows(selectedEnvironment?.baseUrl,selectedEnvironment?.variables))
     const resolve=(value:string)=>resolveTemplate(value,variables)
     const resolvedQuery=query.filter(item=>item.enabled&&item.key.trim()).map(item=>({...item,key:resolve(item.key),value:resolve(item.value)}))
-    const url=resolveRequestUrl(resolve(draft.url),'',resolvedQuery)
+    const url=resolveRequestUrl(resolve(draft.url),resolvedQuery)
     const resolvedHeaders=headers.filter(item=>item.enabled&&item.key.trim()).map(item=>({...item,key:resolve(item.key),value:resolve(item.value)}))
     const body=['GET','HEAD'].includes(draft.method)?null:draft.body?resolve(draft.body):null
     return {method:draft.method,url,headers:resolvedHeaders,body,timeoutSeconds:draft.timeoutSeconds}
@@ -174,7 +174,7 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
       else if(action.type==='environment'){
         if(data.environments.length>=30)throw new Error('Workspace limit: 30 environments.')
         if(data.environments.some(e=>e.name.trim().toLowerCase()===(value as string).toLowerCase()))throw new Error('Environment names must be unique.')
-        const id=crypto.randomUUID();organization.setDocument(old=>({...old,environments:[...old.environments,{id,name:value as string,baseUrl:'',variables:[]}],selectedEnvironmentId:id}))
+        const id=crypto.randomUUID();organization.setDocument(old=>({...old,environments:[...old.environments,{id,name:value as string,variables:[]}],selectedEnvironmentId:id}))
       }else if(action.type==='rename-environment'){if(data.environments.some(e=>e.id!==action.id&&e.name.trim().toLowerCase()===(value as string).toLowerCase()))throw new Error('Environment names must be unique.');organization.setDocument(old=>({...old,environments:old.environments.map(e=>e.id===action.id?{...e,name:value as string}:e)}))}
       else if(action.type==='delete-environment')organization.setDocument(old=>{const remaining=old.environments.filter(e=>e.id!==action.id);return {...old,environments:remaining,selectedEnvironmentId:old.selectedEnvironmentId===action.id?remaining[0]?.id??null:old.selectedEnvironmentId}})
     }catch(cause){setOrganizationError(cause instanceof Error?cause.message:'Workspace change failed.')}
@@ -212,14 +212,15 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
         <div className="separator"/>
         <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
         <button className="icon-button" title="Settings" aria-label="Settings" onClick={()=>setSettings(true)}><Settings2 size={17}/></button>
-        {publicDemo && <span className="demo-label" title="Public demo uses simulated REST/MCP responses; do not enter secrets">PUBLIC DEMO</span>}
-        {demoMode ? <span className="demo-label" title="Example-only preview; not authenticated">UI DEMO</span> : <div className="avatar" title={accountName ?? 'Local owner'}>{(accountName ?? 'EP').slice(0,2).toUpperCase()}</div>}
+        {publicDemo && <span className="demo-label" title="Public demo sends real REST requests to JSONPlaceholder; upstream writes are simulated. MCP connections are disabled on the public site.">PUBLIC DEMO</span>}
+        {demoMode ? <span className="demo-label" title="Offline workspace preview; not authenticated">UI DEMO</span> : <div className="avatar" title={accountName ?? 'Local owner'}>{(accountName ?? 'EP').slice(0,2).toUpperCase()}</div>}
         {onExit && <button className="icon-button exit-button" aria-label={demoMode?'Exit preview':'Sign out'} title={demoMode?'Exit preview':'Sign out'} disabled={exitPending} onClick={()=>{if((organization.dirty||mcpDirty)&&!demoMode)setOrganizationAction({type:'signout'});else void onExit()}}><LogOut size={17}/></button>}
       </div>
     </header>
 
-    {demoMode&&<div className="demo-banner"><CircleHelp size={15}/> Example-only UI preview · not signed in · nothing is saved to the server.</div>}
+    {demoMode&&<div className="demo-banner"><CircleHelp size={15}/> Offline UI preview · not signed in · nothing is saved to the server.</div>}
     {exitError&&<div className="demo-banner" role="alert">{exitError}</div>}
+    {publicDemo && workspace==='rest' && <div className="workspace-state-banner" role="note">Live JSONPlaceholder API · POST, PUT, PATCH and DELETE responses are simulated upstream; later GETs still return the original data. Do not enter secrets.</div>}
     {(organization.error||organizationError)&&<div className="workspace-state-banner" role="alert">{organization.error||organizationError}{organization.conflict&&<button className="small-button" onClick={reloadWorkspace}>Reload server version</button>}</div>}
     <div className="workbench">
       <nav className="rail" aria-label="Secondary navigation">
@@ -230,9 +231,9 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
         <div className="sidebar-title"><span>{side==='collections'?'COLLECTIONS':side==='environments'?'ENVIRONMENTS':side==='servers'?'MCP SERVERS':'HISTORY'}</span>{side==='collections'&&<button className="icon-button" title="New collection" aria-label="New collection" disabled={!organization.loaded||organization.loading} onClick={()=>setOrganizationAction({type:'collection'})}><Plus size={16}/></button>}</div>
         {side==='collections'&&(organization.loaded&&!organization.loading?<WorkspaceTree document={data} activeId={active} onOpen={openRequest} onNewCollection={()=>setOrganizationAction({type:'collection'})} onNewFolder={target=>setOrganizationAction({type:'folder',target})} onNewRequest={newRequest} onRename={item=>setOrganizationAction({type:'rename',item})} onDelete={item=>setOrganizationAction({type:'delete',item})} onMove={id=>setOrganizationAction({type:'move',id})}/>:<div className="empty-sidebar"><Layers3 size={28}/><b>{organization.loading?'Loading workspace…':'Workspace unavailable'}</b><p>Use Reload to retrieve the saved workspace.</p></div>)}
         {side==='environments'&&<div className="side-content">
-          {data.environments.map(environment=><button className={'environment-row '+(env===environment.id?'active':'')} key={environment.id} onClick={()=>setEnv(environment.id)}><span className={'status-dot '+(env===environment.id?'green':'violet')}/><div><b>{environment.name}</b><small>{environment.baseUrl||'No base URL'}</small></div>{env===environment.id&&<Check size={15}/>}</button>)}
+          {data.environments.map(environment=><button className={'environment-row '+(env===environment.id?'active':'')} key={environment.id} onClick={()=>setEnv(environment.id)}><span className={'status-dot '+(env===environment.id?'green':'violet')}/><div><b>{environment.name}</b><small>{environmentRows(environment.baseUrl,environment.variables).length} variables</small></div>{env===environment.id&&<Check size={15}/>}</button>)}
           {organization.loaded&&!organization.loading&&<div className="environment-actions"><button className="small-button" disabled={data.environments.length>=30} onClick={()=>setOrganizationAction({type:'environment'})}><Plus size={12}/> New</button>{selectedEnvironment&&<><button className="small-button" onClick={()=>setOrganizationAction({type:'rename-environment',id:env})}>Rename</button><button className="small-button danger-text" onClick={()=>setOrganizationAction({type:'delete-environment',id:env})}>Delete</button></>}</div>}
-          {selectedEnvironment?<EnvironmentEditor name={envName} baseUrl={selectedEnvironment.baseUrl} rows={selectedEnvironment.variables} diagnostic={environmentDiagnostic} onBaseUrl={baseUrl=>updateEnvironment({baseUrl})} onRows={variables=>updateEnvironment({variables})}/>:<p className="empty-environment">No environment selected. Absolute URLs can still be used.</p>}
+          {selectedEnvironment?<EnvironmentEditor name={envName} rows={environmentRows(selectedEnvironment.baseUrl,selectedEnvironment.variables)} diagnostic={environmentDiagnostic} onRows={variables=>updateEnvironment({variables,baseUrl:undefined})}/>:<p className="empty-environment">No environment selected. Absolute URLs can still be used.</p>}
         </div>}
         {side==='history'&&<HistoryPanel demoMode={demoMode} refreshKey={historyRefresh}/>}
         <div className="sidebar-foot"><div className="workspace-indicator"><span className="workspace-cube"><Layers3 size={15}/></span><div><b>My Workspace</b><small>{demoMode?"Demo • Unsaved":"Local • Single owner"}</small></div></div></div>
@@ -264,18 +265,18 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
                 <div className="pane-foot"><span><span className="status-dot muted"/> {demoMode?"Demo · not persisted":organization.dirty?"Unsaved changes":"Saved locally"}</span><span>{execution?.pending?"Sending…":execution?.response?"Response received":"Not executed"}</span></div>
               </section>
               <div className="splitter" role="separator" tabIndex={0} aria-label="Resize request and response panels" aria-orientation="vertical" onKeyDown={e=>{if(e.key==='ArrowLeft')setSplit(s=>Math.max(30,s-3));if(e.key==='ArrowRight')setSplit(s=>Math.min(70,s+3))}} onPointerDown={e=>{const start=e.clientX;const initial=split;const width=e.currentTarget.parentElement!.clientWidth;e.currentTarget.setPointerCapture(e.pointerId);const el=e.currentTarget;el.onpointermove=ev=>setSplit(Math.min(70,Math.max(30,initial+(ev.clientX-start)/width*100)));el.onpointerup=()=>{el.onpointermove=null;el.onpointerup=null}}}/>
-              <ResponseViewer theme={theme} response={execution?.response} error={execution?.error} pending={execution?.pending} demoMode={demoMode} section={responseSection} onSection={setResponseSection}/>
+              <ResponseViewer theme={theme} response={execution?.response} error={execution?.error} pending={execution?.pending} section={responseSection} onSection={setResponseSection}/>
             </div>
           </>}
         </>
       </main>}
-      <McpWorkspace demoMode={demoMode} visible={workspace==='mcp'} showSidebar={sidebar} showProtocol={side==='history'} networkReady={!demoMode&&healthy} theme={theme} onDirtyChange={setMcpDirty}/>
+      <McpWorkspace demoMode={demoMode} publicDemo={publicDemo} visible={workspace==='mcp'} showSidebar={sidebar} showProtocol={side==='history'} networkReady={!demoMode&&healthy} theme={theme} onDirtyChange={setMcpDirty}/>
     </div>
     <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v{version}</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>REST + MCP</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
     {organizationAction&&<OrganizationDialog action={organizationAction} document={data} onCancel={()=>setOrganizationAction(null)} onConfirm={confirmOrganization}/>}
     {exchange&&<ExchangeDialog document={data} demoMode={demoMode} onClose={()=>setExchange(false)} onImport={value=>organization.setDocument(value)}/>}
     {runner&&<RequestRunner request={runner.request} enabled={canExecute} onClose={()=>setRunner(null)} onResponse={onRunnerResponse}/>}
-    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Self-hosted Endpoint is a trusted private app. Signed-in users can execute HTTP requests and run a bounded sequence. In public demo mode, REST and MCP execution is simulated; do not enter sensitive data. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP servers support Streamable HTTP with explicit tool invocation confirmation.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
+    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Self-hosted Endpoint is a trusted private app. Signed-in users can execute HTTP requests and run a bounded sequence. In public demo mode, REST requests go to JSONPlaceholder, which simulates mutations without persisting them; MCP connections are disabled on the public site. Do not enter sensitive data. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP servers support Streamable HTTP with explicit tool invocation confirmation.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
   </div>
 }
 export default App

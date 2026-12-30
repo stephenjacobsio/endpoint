@@ -15,13 +15,35 @@ public sealed partial class WorkspaceInterchange
             if (variables.Count >= MaxVariables)
                 throw new WorkspaceValidationException("Imported variable count exceeds the supported limit.");
             var key = Text(variable, keyName) ?? Text(variable, "id");
-            if (string.IsNullOrWhiteSpace(key) || key.Length > MaxName || key == "baseUrl" ||
+            if (string.IsNullOrWhiteSpace(key) || key.Length > MaxName ||
                 !Regex.IsMatch(key, @"^[A-Za-z_][A-Za-z0-9_.-]*$") || variables.Any(v => v.Name == key)) continue;
-            // Never import credentials or arbitrary environment values.
-            variables.Add(new WorkspaceVariable(key, ""));
+            // Keep an ordinary baseUrl only when its value is a safe HTTP(S) URL.
+            // Preserve ordinary numeric identifiers/pagination values and flags; redact secrets.
+            var value = SafeImportedVariable(key, ScalarText(Property(variable, "value")));
+            variables.Add(new WorkspaceVariable(key, value));
         }
-        if (variables.Count > 0) warnings.Add("Imported variable names are retained; all values are omitted.");
+        if (variables.Count > 0) warnings.Add("Imported safe URLs, numeric identifiers/pagination values and boolean flags are retained; credentials and other values are omitted.");
         return variables.ToArray();
+    }
+
+    private static string SafeImportedVariable(string name, string value)
+    {
+        if (IsSensitiveName(name) || LooksLikeCredential(value)) return "";
+        if (name == "baseUrl") return SafeImportedBaseUrl(value);
+        var clean = value.Trim();
+        if (clean is "true" or "false") return clean;
+        if (Regex.IsMatch(name, @"^(?:[A-Za-z_][A-Za-z0-9_.-]*Id|id|_?page|_?limit|offset|count)$", RegexOptions.IgnoreCase) &&
+            Regex.IsMatch(clean, @"^[0-9]{1,9}$")) return clean;
+        return "";
+    }
+
+    private static string SafeImportedBaseUrl(string? value)
+    {
+        var clean = value?.Trim() ?? "";
+        if (clean.Length > MaxUrl || !Uri.TryCreate(clean, UriKind.Absolute, out var uri) ||
+            uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0 ||
+            uri.Query.Length != 0 || uri.Fragment.Length != 0) return "";
+        return clean;
     }
 
     private static WorkspaceKeyValue[] ReadKeyValues(JsonElement entries, HashSet<string> warnings)

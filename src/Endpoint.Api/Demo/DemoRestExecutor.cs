@@ -1,32 +1,51 @@
-using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
 using Endpoint.Api.Rest;
 
 namespace Endpoint.Api.Demo;
 
-// Simulates a small API entirely in-process. The public demo cannot initiate
-// network traffic even when a visitor edits URLs, headers or runner inputs.
-public sealed class DemoRestExecutor(RestExecutor validator) : IRestExecutor
+/// <summary>Public demo sends real requests to one explicitly permitted sample API.</summary>
+public sealed partial class DemoRestExecutor(RestExecutor executor) : IRestExecutor, IDisposable
 {
+    public const string Host = "jsonplaceholder.typicode.com";
+    public const string BaseUrl = "https://" + Host;
+
+    private readonly FixedWindowRateLimiter rateLimit = new(new FixedWindowRateLimiterOptions
+    {
+        PermitLimit = 60,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0,
+        AutoReplenishment = true
+    });
+    private static readonly HashSet<string> AllowedHeaders = new(
+        ["Accept", "Content-Type", "Accept-Language", "Cache-Control"], StringComparer.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"^/(?:posts|users|comments)(?:/[1-9][0-9]{0,8})?/?$|^/posts/[1-9][0-9]{0,8}/comments/?$|^/users/[1-9][0-9]{0,8}/posts/?$", RegexOptions.CultureInvariant)]
+    private static partial Regex AllowedRoutes();
+
     public Uri Validate(RestRequest? request)
     {
-        var uri = validator.Validate(request);
-        if (uri.Scheme != "https" || uri.IdnHost != "api.example.test" || uri.Port != 443 ||
-            uri.AbsolutePath is not ("/api/shops" or "/api/shops/1"))
-            throw new RestValidationException("Public demo: use https://api.example.test/api/shops. Self-host Endpoint for real network requests.");
+        var uri = executor.Validate(request);
+        if (uri.Scheme != "https" || !uri.IdnHost.Equals(Host, StringComparison.OrdinalIgnoreCase) ||
+            uri.Port != 443 || !AllowedRoutes().IsMatch(uri.AbsolutePath))
+            throw new RestValidationException("Public demo: use HTTPS JSONPlaceholder posts, users or comments routes. Self-host Endpoint to test other destinations.");
+        if (request!.Headers?.Any(header => header.Enabled && !AllowedHeaders.Contains(header.Key!)) == true)
+            throw new RestValidationException("Public demo accepts only Accept, Content-Type, Accept-Language and Cache-Control headers. Do not enter API credentials.");
         return uri;
     }
 
-    public Task<RestResponse> ExecuteAsync(RestRequest request, CancellationToken cancellationToken)
+    public async Task<RestResponse> ExecuteAsync(RestRequest request, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var uri = Validate(request);
-        int status = request.Method switch { "POST" => 201, "DELETE" => 204, _ => 200 };
-        var sample = new { id = 1, name = "CafeLatte", city = "Valencia", open = true };
-        object response = uri.AbsolutePath == "/api/shops" && request.Method == "GET"
-            ? new[] { sample, new { id = 2, name = "The Daily Grind", city = "Stevenson Ranch", open = true } }
-            : sample;
-        string body = request.Method is "HEAD" or "DELETE" ? "" : JsonSerializer.Serialize(response);
-        return Task.FromResult(new RestResponse(status, status switch { 201 => "Created", 204 => "No Content", _ => "OK" },
-            0, body, [new("Content-Type", "application/json"), new("X-Endpoint-Demo", "simulated")], false));
+        Validate(request);
+        using var lease = rateLimit.AttemptAcquire(1);
+        if (!lease.IsAcquired)
+            return new RestResponse(429, "Public demo rate limit", 0, "", [], false,
+                "The shared demo request limit has been reached. Wait a minute and try again.");
+
+        // The regular executor checks public IP addresses at connection time,
+        // uses no proxy or redirects, and bounds body size and timeout.
+        return await executor.ExecuteAsync(request, cancellationToken);
     }
+
+    public void Dispose() => rateLimit.Dispose();
 }

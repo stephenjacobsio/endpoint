@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Make baseUrl a regular environment variable; preserve legacy values and safe Postman imports.
+- Use live, restricted JSONPlaceholder REST requests for the public demo, with non-persistent upstream mutations clearly identified.
 - Simplify GitHub Flow and tag-triggered, verified multi-architecture distribution.
 - Derive released build versions and OCI metadata from Git tags; support stable aliases and release candidates.
 

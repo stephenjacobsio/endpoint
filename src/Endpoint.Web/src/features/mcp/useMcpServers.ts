@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadServers, McpError, saveServers } from './mcp-api'
 import type { McpServer } from './mcp-api'
-const example:McpServer={id:'demo',name:'Local MCP Demo',url:'http://localhost:5001/mcp',headers:[]}
 export function useMcpServers(demoMode:boolean,visible:boolean){
-  const [servers,setServers]=useState<McpServer[]>(()=>demoMode?[example]:[])
+  const [servers,setServers]=useState<McpServer[]>([])
   const [saved,setSaved]=useState<McpServer[]|null>(null)
   const [revision,setRevision]=useState(0)
   const [loading,setLoading]=useState(!demoMode)

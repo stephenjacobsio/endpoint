@@ -10,7 +10,7 @@ export async function testWorkspaceInterchange(call) {
 
   const postman = {
     info: { name: 'Example API', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
-    variable: [{ key: 'baseUrl', value: 'https://api.example.test' }, { key: 'token', value: 'env-secret-marker' }],
+    variable: [{ key: 'baseUrl', value: 'https://jsonplaceholder.typicode.com' }, { key:'postId',value:'1' }, {key:'password',value:'123456'}, { key: 'token', value: 'env-secret-marker' }],
     event: [{ listen: 'prerequest', script: { exec: ['throw new Error("do-not-execute")'] } }],
     item: [{ name: 'Nested folder', item: [{ name: 'Create record', request: {
       method: 'POST',
@@ -32,7 +32,8 @@ export async function testWorkspaceInterchange(call) {
   assert.equal(request.headers.find(field => field.key.toLowerCase() === 'authorization').value, '')
   assert.equal(JSON.parse(request.body).password, '')
   assert.equal(JSON.parse(request.body).message, 'sample')
-  assert(imported.workspace.environments[0].variables.every(variable => variable.value === ''))
+  assert.deepEqual(imported.workspace.environments[0].variables,[{name:'baseUrl',value:'https://jsonplaceholder.typicode.com'},{name:'postId',value:'1'},{name:'password',value:''},{name:'token',value:''}])
+  assert.equal(imported.workspace.environments[0].baseUrl,undefined)
   assert(imported.warnings.length > 0)
   for (const marker of ['env-secret-marker', 'url-secret-marker', 'query-secret-marker', 'header-secret-marker', 'body-secret-marker', 'nested-secret-marker', 'do-not-execute'])
     assert(!JSON.stringify(imported).includes(marker))
@@ -84,7 +85,8 @@ export async function testWorkspaceInterchange(call) {
   }
   const open = await importDocument('openapi', api)
   assert.equal(open.workspace.requests.length, 2)
-  assert.equal(open.workspace.environments[0].baseUrl, 'https://example.test')
+  assert.equal(open.workspace.environments[0].baseUrl, undefined)
+  assert.equal(open.workspace.environments[0].variables.find(variable=>variable.name==='baseUrl').value,'https://example.test')
   assert(open.workspace.environments[0].variables.some(variable => variable.name === 'id'))
   assert(open.workspace.requests.every(item => item.url.includes('{{id}}')))
   assert(!JSON.stringify(open).includes('openapi-secret-marker'))
