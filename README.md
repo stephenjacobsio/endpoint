@@ -2,7 +2,7 @@
 
 A self-hosted REST API and MCP developer workspace built with .NET 10, React, TypeScript, Tailwind CSS and PostgreSQL.
 
-**Current features:** first-owner setup, opt-in multi-account registration and isolated workspaces, saved collections and nested folders, editable requests and environments, local Monaco editing, response inspection, Request Runner, redacted execution history, Postman/OpenAPI JSON import/export, and real MCP Streamable HTTP connections using the official C# SDK.
+**Current features:** first-owner setup, opt-in multi-account registration and multiple isolated named workspaces, saved collections and nested folders, editable requests and environments, local Monaco editing, response inspection, Request Runner, redacted execution history, Postman/OpenAPI JSON import/export, and real MCP Streamable HTTP connections using the official C# SDK.
 
 ## Screenshots
 
@@ -81,6 +81,9 @@ ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS=api.home:8081,host.docker.internal:5000
 Inside Docker, `localhost` refers to Endpoint's container, not the host machine. On Linux, configure a host-gateway mapping or a dedicated Docker network if needed. Do not expose a database or management service simply to make it reachable.
 
 ## Organize your workspace
+
+Use the header workspace selector to switch between named workspaces. Create a new workspace using **+**, rename it with the pencil, or delete it with the trash icon. Save drafts before switching; unsaved changes require explicit discard confirmation. Collections, requests, environments, REST history and MCP servers, connections and logs are scoped to each workspace. New workspaces start empty. Existing account data migrates into a **Default workspace** without losing saved drafts or history. Deleting a workspace permanently removes its records; keep at least one workspace. Each browser tab retains its selected workspace across reloads.
+
 
 Create and rename collections, nested folders, request drafts and environments from the sidebar. Move requests between collections/folders. **Save** commits the complete workspace revision, including draft URL, body, headers, query parameters and environment variables. Unsaved changes remain local to the current browser session. Conflicting saves from another tab are rejected instead of overwriting newer data; reload the saved workspace when you are ready to discard local changes.
 

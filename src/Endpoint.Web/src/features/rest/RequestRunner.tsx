@@ -1,3 +1,4 @@
+import { useActiveWorkspaceId } from '../organization/account-workspaces'
 import { useEffect, useState } from 'react'
 import { Activity, CircleHelp, Play, Square, X } from 'lucide-react'
 import type { RestRequest, RestResponse, RunStatus } from './rest-api'
@@ -6,6 +7,7 @@ import { cancelRun, durationUpperBound, getRun, latencyStats, requiresRepeatConf
 export function RequestRunner({request, enabled, onClose, onResponse}: {
   request: RestRequest; enabled: boolean; onClose: ()=>void; onResponse:(response: RestResponse)=>void
 }) {
+  const workspaceId = useActiveWorkspaceId()
   const [count,setCount]=useState(5)
   const [interval,setIntervalSeconds]=useState(2)
   const [confirmed,setConfirmed]=useState(false)
@@ -24,7 +26,7 @@ export function RequestRunner({request, enabled, onClose, onResponse}: {
     let timer:number|undefined
     const poll=async()=>{
       try {
-        const updated=await getRun(runningId)
+        const updated=await getRun(runningId,workspaceId)
         if(disposed)return
         setRun(updated)
         setError('')
@@ -42,14 +44,14 @@ export function RequestRunner({request, enabled, onClose, onResponse}: {
   async function startRequestRun(){
     if(!enabled||!valid||pending||active)return
     setPending(true);setError('')
-    try { const next=await startRun(request,{count,intervalSeconds:interval,confirmNonIdempotent:confirmed});setRun(next);if(next.lastResponse)onResponse(next.lastResponse) }
+    try { const next=await startRun(request,{count,intervalSeconds:interval,confirmNonIdempotent:confirmed},workspaceId);setRun(next);if(next.lastResponse)onResponse(next.lastResponse) }
     catch(cause){setError(cause instanceof Error?cause.message:'Unable to start the run.')}
     finally{setPending(false)}
   }
   async function stopRequestRun(){
     if(!run||!active||pending)return
     setPending(true);setError('')
-    try {const next=await cancelRun(run.id);setRun(next);if(next.lastResponse)onResponse(next.lastResponse)}
+    try {const next=await cancelRun(run.id,workspaceId);setRun(next);if(next.lastResponse)onResponse(next.lastResponse)}
     catch(cause){setError(cause instanceof Error?cause.message:'Unable to stop the run.')}
     finally{setPending(false)}
   }

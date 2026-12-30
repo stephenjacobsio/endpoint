@@ -60,3 +60,15 @@ test('p95 uses nearest rank for small and unsorted samples',()=>{
   assert.deepEqual(latencyStats(prices),{average:10.5,min:1,p95:19,max:20})
   assert.equal(latencyStats([{iteration:1,elapsedMs:42}]).p95,42)
 })
+
+test('REST request and runner calls retain the captured workspace ID', async t=>{
+  const workspace='00000000-0000-0000-0000-000000000001'
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(options.headers['X-Endpoint-Workspace'],workspace)
+    return Response.json(url.includes('/runs') ? run : response)
+  })
+  await executeRequest(req,workspace)
+  await startRun(req,{count:3,intervalSeconds:1,confirmNonIdempotent:false},workspace)
+  await getRun(run.id,workspace)
+  await cancelRun(run.id,workspace)
+})

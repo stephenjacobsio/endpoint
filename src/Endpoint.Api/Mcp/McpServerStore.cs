@@ -15,6 +15,7 @@ public sealed class McpConflictException : Exception { }
 public sealed class McpSavedServers
 {
     public int OwnerId { get; set; }
+    public Guid WorkspaceId { get; set; }
     public long Revision { get; set; }
     public required string ProtectedDocument { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -27,15 +28,15 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int MaxConfigBytes = 256 * 1024;
 
-    public async Task<McpServerSnapshot> GetAsync(int ownerId, CancellationToken ct)
+    public async Task<McpServerSnapshot> GetAsync(WorkspaceScope scope, CancellationToken ct)
     {
-        var row = await db.McpSavedServers.AsNoTracking().SingleOrDefaultAsync(s => s.OwnerId == ownerId, ct);
+        var row = await db.McpSavedServers.AsNoTracking().SingleOrDefaultAsync(s => s.OwnerId == scope.OwnerId && s.WorkspaceId == scope.WorkspaceId, ct);
         if (row is not null) return Decode(row);
 
         McpServerConfig[] initial = [];
         row = new McpSavedServers
         {
-            OwnerId = ownerId,
+            OwnerId = scope.OwnerId, WorkspaceId = scope.WorkspaceId,
             Revision = 1,
             ProtectedDocument = protector.Protect(ValidateAndSerialize(initial)),
             UpdatedAt = DateTimeOffset.UtcNow
@@ -45,17 +46,17 @@ public sealed class McpServerStore(EndpointDbContext db, IDataProtectionProvider
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             db.Entry(row).State = EntityState.Detached;
-            row = await db.McpSavedServers.AsNoTracking().SingleAsync(s => s.OwnerId == ownerId, ct);
+            row = await db.McpSavedServers.AsNoTracking().SingleAsync(s => s.OwnerId == scope.OwnerId && s.WorkspaceId == scope.WorkspaceId, ct);
             return Decode(row);
         }
         return new McpServerSnapshot(row.Revision, initial);
     }
 
-    public async Task<McpServerSnapshot> SaveAsync(int ownerId, McpServerSnapshot input, CancellationToken ct)
+    public async Task<McpServerSnapshot> SaveAsync(WorkspaceScope scope, McpServerSnapshot input, CancellationToken ct)
     {
         var servers = input.Servers is null ? null : RemoveUntouchedLegacyProfile(input.Servers);
         var json = ValidateAndSerialize(servers);
-        var row = await db.McpSavedServers.SingleOrDefaultAsync(s => s.OwnerId == ownerId, ct);
+        var row = await db.McpSavedServers.SingleOrDefaultAsync(s => s.OwnerId == scope.OwnerId && s.WorkspaceId == scope.WorkspaceId, ct);
         if (row is null || row.Revision != input.Revision) throw new McpConflictException();
         row.ProtectedDocument = protector.Protect(json);
         row.Revision = checked(row.Revision + 1);

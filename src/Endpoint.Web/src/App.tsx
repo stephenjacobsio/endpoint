@@ -1,3 +1,6 @@
+import { useActiveWorkspaceId } from './features/organization/account-workspaces'
+import { AccountWorkspaceHost, AccountWorkspacePicker } from './features/organization/AccountWorkspacePicker'
+import type { WorkspaceSelection } from './features/organization/AccountWorkspacePicker'
 import { version } from './services/version'
 import { useCallback,useEffect,useRef,useState } from 'react'
 import { ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Play, Save, Settings2, Sun, Unplug, X, Zap } from 'lucide-react'
@@ -43,7 +46,8 @@ interface AppProps {
   exitPending?: boolean
   exitError?: string
 }
-function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPending = false, exitError }: AppProps) {
+function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = false, onExit, exitPending = false, exitError }: AppProps & { selection?:WorkspaceSelection }) {
+  const workspaceId=useActiveWorkspaceId()
   const [workspace,setWorkspace]=useState<Workspace>('rest')
   const [theme,setTheme]=useState<Theme>(()=>localStorage.getItem('endpoint-theme')==='light'?'light':'dark')
   const [health,setHealth]=useState<Health|null>(null)
@@ -64,6 +68,7 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
   const [exchange,setExchange]=useState(false)
   const [historyRefresh,setHistoryRefresh]=useState(0)
   const [mcpDirty,setMcpDirty]=useState(false)
+  const [mcpBusy,setMcpBusy]=useState(false)
   const [split,setSplit]=useState(46)
   const [tabViews,setTabViews]=useState<Record<string,TabView>>({})
   const [executions,setExecutions]=useState<Record<string,Execution>>({})
@@ -128,7 +133,7 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
     if(!canExecute||execution?.pending||!draft.id)return
     const id=draft.id
     setExecutions(old=>({...old,[id]:{pending:true}}))
-    try { const response=await executeRequest(buildRestRequest());setExecutions(old=>({...old,[id]:{response}}));setHistoryRefresh(n=>n+1) }
+    try { const response=await executeRequest(buildRestRequest(),workspaceId);setExecutions(old=>({...old,[id]:{response}}));setHistoryRefresh(n=>n+1) }
     catch(cause){setExecutions(old=>({...old,[id]:{error:cause instanceof Error?cause.message:'Request failed.'}}))}
   }
   function openRequestRunner(){
@@ -184,7 +189,7 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
   function toggleTheme(){const next=theme==='dark'?'light':'dark';setTheme(next);if(!demoMode&&health?.status==='healthy')void saveTheme(next).catch(()=>{})}
   useEffect(()=>{
     function shortcuts(event:KeyboardEvent){
-      if(event.isComposing||event.repeat||runner||settings||renaming||organizationAction||exchange||document.querySelector('.docs-dialog[open]'))return
+      if(event.isComposing||event.repeat||runner||settings||renaming||organizationAction||exchange||document.querySelector('.docs-dialog[open], .account-workspace-picker [role=dialog]'))return
       if(workspace==='rest'&&tabs.length>0&&(event.ctrlKey||event.metaKey)&&event.key==='Enter'){
         event.preventDefault();event.stopPropagation()
         if(event.shiftKey)openRequestRunner()
@@ -194,11 +199,19 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
     window.addEventListener('keydown',shortcuts,true)
     return()=>window.removeEventListener('keydown',shortcuts,true)
   })
+  function canLeaveWorkspace(){
+    if(organization.saving||mcpBusy||runner||exchange||Object.values(executions).some(result=>result.pending)){
+      setOrganizationError('Finish the current save, request, runner or MCP operation before switching workspaces.')
+      return false
+    }
+    return !(organization.dirty||mcpDirty) || window.confirm('Discard unsaved REST and MCP edits and leave this workspace?')
+  }
   const activeCollection=data.collections.find(c=>c.id===draft.collectionId)
   const activeIcon=workspace==='rest'?<Globe2 size={17}/>:<Braces size={17}/>
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-icon"><Zap size={21} strokeWidth={2.5} fill="currentColor"/></div><span>endpoint<span className="brand-period">.</span></span><span className="version">PREVIEW</span></div>
+      {selection&&<AccountWorkspacePicker selection={selection} canLeave={canLeaveWorkspace}/>}
       <div className="workspace-switch" aria-label="Workspace">
         <button className={workspace==='rest'?'selected':''} onClick={()=>chooseWorkspace('rest')}><Globe2 size={16}/>REST</button>
         <button className={workspace==='mcp'?'selected':''} onClick={()=>chooseWorkspace('mcp')}><Braces size={16}/>MCP</button>
@@ -276,7 +289,7 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
           </>}
         </>
       </main>}
-      <McpWorkspace demoMode={demoMode} publicDemo={publicDemo} visible={workspace==='mcp'} showSidebar={sidebar} showProtocol={side==='history'} networkReady={!demoMode&&healthy} theme={theme} onDirtyChange={setMcpDirty}/>
+      <McpWorkspace demoMode={demoMode} publicDemo={publicDemo} visible={workspace==='mcp'} showSidebar={sidebar} showProtocol={side==='history'} networkReady={!demoMode&&healthy} theme={theme} onDirtyChange={setMcpDirty} onBusyChange={setMcpBusy}/>
     </div>
     <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v{version}</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>REST + MCP</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
     {organizationAction&&<OrganizationDialog action={organizationAction} document={data} onCancel={()=>setOrganizationAction(null)} onConfirm={confirmOrganization}/>}
@@ -285,4 +298,11 @@ function App({ accountName, demoMode = false, publicDemo = false, onExit, exitPe
     {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Self-hosted Endpoint is a trusted private app. Signed-in users can execute HTTP requests and run a bounded sequence. In public demo mode, REST requests go to JSONPlaceholder, which simulates mutations without persisting them; MCP connections are disabled on the public site. Do not enter sensitive data. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP servers support Streamable HTTP with explicit tool invocation confirmation.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
   </div>
 }
+function App(props:AppProps){
+  if(props.demoMode)return <WorkspaceApp {...props}/>
+  return <AccountWorkspaceHost accountName={props.accountName??'owner'}>{selection=>
+    <WorkspaceApp {...props} key={selection.active.id} selection={selection}/>
+  }</AccountWorkspaceHost>
+}
+
 export default App

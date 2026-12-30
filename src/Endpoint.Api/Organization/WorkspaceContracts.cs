@@ -26,6 +26,7 @@ public sealed class WorkspaceConflictException : Exception { }
 public sealed class SavedWorkspace
 {
     public int OwnerId { get; set; }
+    public Guid WorkspaceId { get; set; }
     public long Revision { get; set; }
     public required string ProtectedDocument { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -35,6 +36,7 @@ public sealed class RequestHistoryEntry
 {
     public Guid Id { get; set; }
     public int OwnerId { get; set; }
+    public Guid WorkspaceId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public required string Method { get; set; }
     public required string Destination { get; set; }

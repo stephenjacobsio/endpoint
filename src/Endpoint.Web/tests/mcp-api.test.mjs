@@ -56,7 +56,18 @@ test('JSON argument validation bounds malformed, non-object and oversized reques
 test('MCP inspector uses text rendering and a reviewed explicit tool call',async()=>{
   const inspector=await readFile(new URL('../src/features/mcp/McpInspector.tsx',import.meta.url),'utf8')
   assert.match(inspector,/aria-label="Confirm MCP tool call"/)
-  assert.match(inspector,/callTool\(connection.connectionId,invocation.name,invocation.args,true\)/)
+  assert.match(inspector,/callTool\(connection.connectionId,invocation.name,invocation.args,true,workspaceId\)/)
   assert.doesNotMatch(inspector,/dangerouslySetInnerHTML|<iframe|<img/)
   assert.match(inspector,/Untrusted server output/)
+})
+
+test('MCP calls retain the selected workspace ID', async t=>{
+  const expected='00000000-0000-0000-0000-000000000001'
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(options.headers['X-Endpoint-Workspace'],expected)
+    return Response.json(url.includes('/logs')?{entries:[]}:{revision:1,servers:[]})
+  })
+  await api.loadServers(undefined,expected)
+  await api.saveServers({revision:1,servers:[]},expected)
+  await api.loadLogs('connection',undefined,expected)
 })

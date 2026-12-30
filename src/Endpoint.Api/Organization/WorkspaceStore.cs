@@ -13,14 +13,15 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
 {
     private readonly IDataProtector protector = protection.CreateProtector("Endpoint.WorkspaceDocument.v1");
 
-    public async Task<WorkspaceSnapshot> GetAsync(int ownerId, CancellationToken ct)
+    public async Task<WorkspaceSnapshot> GetAsync(WorkspaceScope scope, CancellationToken ct)
     {
-        var row = await db.SavedWorkspaces.AsNoTracking().SingleOrDefaultAsync(w => w.OwnerId == ownerId, ct);
+        var row = await db.SavedWorkspaces.AsNoTracking().SingleOrDefaultAsync(w => w.OwnerId == scope.OwnerId && w.WorkspaceId == scope.WorkspaceId, ct);
         if (row is not null) return Decode(row);
-        var initial = WorkspaceDefaults.Create(mode.PublicDemo);
+        var isInitial = await db.AccountWorkspaces.AnyAsync(w => w.OwnerId == scope.OwnerId && w.Id == scope.WorkspaceId && w.IsInitial, ct);
+        var initial = isInitial ? WorkspaceDefaults.Create(mode.PublicDemo) : new WorkspaceDocument([], [], [], [], null);
         row = new SavedWorkspace
         {
-            OwnerId = ownerId,
+            OwnerId = scope.OwnerId, WorkspaceId = scope.WorkspaceId,
             Revision = 1,
             ProtectedDocument = protector.Protect(WorkspaceValidation.ValidateAndSerialize(initial)),
             UpdatedAt = DateTimeOffset.UtcNow
@@ -30,17 +31,18 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             db.Entry(row).State = EntityState.Detached;
-            row = await db.SavedWorkspaces.AsNoTracking().SingleAsync(w => w.OwnerId == ownerId, ct);
+            row = await db.SavedWorkspaces.AsNoTracking().SingleAsync(w => w.OwnerId == scope.OwnerId && w.WorkspaceId == scope.WorkspaceId, ct);
             return Decode(row);
         }
         return new WorkspaceSnapshot(row.Revision, initial);
     }
 
-    public async Task<WorkspaceSnapshot> SaveAsync(int ownerId, WorkspaceSnapshot input, CancellationToken ct)
+    public async Task<WorkspaceSnapshot> SaveAsync(WorkspaceScope scope, WorkspaceSnapshot input, CancellationToken ct)
     {
+        WorkspaceValidation.ValidateAndSerialize(input.Workspace);
         var workspace = PrepareWorkspace(input.Workspace);
         var json = WorkspaceValidation.ValidateAndSerialize(workspace);
-        var row = await db.SavedWorkspaces.SingleOrDefaultAsync(w => w.OwnerId == ownerId, ct);
+        var row = await db.SavedWorkspaces.SingleOrDefaultAsync(w => w.OwnerId == scope.OwnerId && w.WorkspaceId == scope.WorkspaceId, ct);
         if (row is null || row.Revision != input.Revision) throw new WorkspaceConflictException();
         row.ProtectedDocument = protector.Protect(json);
         row.Revision = checked(row.Revision + 1);

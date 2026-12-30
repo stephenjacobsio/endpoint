@@ -1,3 +1,4 @@
+using Endpoint.Api.Organization;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -13,25 +14,30 @@ public sealed class McpConnectionException(string message, int statusCode = 400)
 }
 
 /// <summary>Owns live MCP sessions; configs are durable, but connections and results are not.</summary>
-public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolLogStore logs, IHostApplicationLifetime lifetime) : BackgroundService
+public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolLogStore logs, IHostApplicationLifetime lifetime, IServiceScopeFactory scopes) : BackgroundService
 {
     private static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(15);
     private readonly ConcurrentDictionary<string, Connection> connections = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim lifecycleGate = new(1, 1);
 
-    public async Task<McpConnectionInfo> ConnectAsync(int ownerId, McpServerConfig configuration, CancellationToken ct)
+    public async Task<McpConnectionInfo> ConnectAsync(WorkspaceScope workspace, McpServerConfig configuration, CancellationToken ct)
     {
         await RemoveIdleConnectionsAsync(ct);
         await lifecycleGate.WaitAsync(ct);
         try
         {
-            var existing = connections.Values.FirstOrDefault(c => c.OwnerId == ownerId && c.ServerId == configuration.Id);
+            // Check inside the lifecycle lock so deletion cannot leave a late connection alive.
+            await using var serviceScope = scopes.CreateAsyncScope();
+            var workspaces = serviceScope.ServiceProvider.GetRequiredService<AccountWorkspaceStore>();
+            if (!await workspaces.ExistsAsync(workspace, ct))
+                throw new McpConnectionException("Workspace not found.", 404);
+            var existing = connections.Values.FirstOrDefault(c => c.Workspace == workspace && c.ServerId == configuration.Id);
             if (existing is not null)
             {
                 existing.Touch();
                 return new McpConnectionInfo(existing.Id, existing.Session.Discovery);
             }
-            if (connections.Values.Count(c => c.OwnerId == ownerId) >= 3)
+            if (connections.Values.Count(c => c.Workspace.OwnerId == workspace.OwnerId) >= 3)
                 throw new McpConnectionException("Disconnect an MCP server before opening another (maximum three).", 409);
 
             var id = Guid.NewGuid().ToString("N");
@@ -45,47 +51,47 @@ public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolL
             catch (McpTransportException ex)
             { throw new McpConnectionException(ex.Message, 502); }
 
-            connections.TryAdd(id, new Connection(id, ownerId, configuration.Id, Fingerprint(configuration), session));
-            await logs.RecordAsync(ownerId, id, "connect/discover", "ok", timing.Elapsed.TotalMilliseconds);
+            connections.TryAdd(id, new Connection(id, workspace, configuration.Id, Fingerprint(configuration), session));
+            await logs.RecordAsync(workspace, id, "connect/discover", "ok", timing.Elapsed.TotalMilliseconds);
             return new McpConnectionInfo(id, session.Discovery);
         }
         finally { lifecycleGate.Release(); }
     }
 
-    public Task<McpOperationResult> CallToolAsync(int ownerId, string id, string? name, JsonElement arguments, bool confirmed, CancellationToken ct)
+    public Task<McpOperationResult> CallToolAsync(WorkspaceScope workspace, string id, string? name, JsonElement arguments, bool confirmed, CancellationToken ct)
     {
         if (!confirmed) throw new McpConnectionException("Confirm the exact tool and arguments before invoking it.");
         ValidateArguments(arguments);
-        var connection = FindConnection(ownerId, id);
+        var connection = FindConnection(workspace, id);
         if (string.IsNullOrWhiteSpace(name) || !connection.Session.Discovery.Tools.Any(tool => tool.Name == name))
             throw new McpConnectionException("Select a tool discovered from this connection.");
         return ExecuteAsync(connection, "tools/call", (session, token) => session.CallToolAsync(name, arguments, token), ct);
     }
 
-    public Task<McpOperationResult> ReadResourceAsync(int ownerId, string id, string? uri, CancellationToken ct)
+    public Task<McpOperationResult> ReadResourceAsync(WorkspaceScope workspace, string id, string? uri, CancellationToken ct)
     {
-        var connection = FindConnection(ownerId, id);
+        var connection = FindConnection(workspace, id);
         if (string.IsNullOrWhiteSpace(uri) || uri.Length > 4096 || !connection.Session.Discovery.Resources.Any(resource => resource.Uri == uri))
             throw new McpConnectionException("Select a resource discovered from this connection.");
         return ExecuteAsync(connection, "resources/read", (session, token) => session.ReadResourceAsync(uri, token), ct);
     }
 
-    public Task<McpOperationResult> GetPromptAsync(int ownerId, string id, string? name, JsonElement arguments, CancellationToken ct)
+    public Task<McpOperationResult> GetPromptAsync(WorkspaceScope workspace, string id, string? name, JsonElement arguments, CancellationToken ct)
     {
         ValidateArguments(arguments);
-        var connection = FindConnection(ownerId, id);
+        var connection = FindConnection(workspace, id);
         if (string.IsNullOrWhiteSpace(name) || !connection.Session.Discovery.Prompts.Any(prompt => prompt.Name == name))
             throw new McpConnectionException("Select a prompt discovered from this connection.");
         return ExecuteAsync(connection, "prompts/get", (session, token) => session.GetPromptAsync(name, arguments, token), ct);
     }
 
-    public async Task<bool> DisconnectAsync(int ownerId, string id, CancellationToken ct)
+    public async Task<bool> DisconnectAsync(WorkspaceScope workspace, string id, CancellationToken ct)
     {
         await lifecycleGate.WaitAsync(ct);
         Connection? connection;
         try
         {
-            if (!connections.TryGetValue(id, out connection) || connection.OwnerId != ownerId) return false;
+            if (!connections.TryGetValue(id, out connection) || connection.Workspace != workspace) return false;
             connections.TryRemove(id, out _);
         }
         finally { lifecycleGate.Release(); }
@@ -94,27 +100,31 @@ public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolL
         return true;
     }
 
-    public async Task DisconnectOwnerAsync(int ownerId)
+    public Task DisconnectOwnerAsync(int ownerId) => DisconnectWhereAsync(c => c.Workspace.OwnerId == ownerId);
+
+    public Task DisconnectWorkspaceAsync(WorkspaceScope workspace) => DisconnectWhereAsync(c => c.Workspace == workspace);
+
+    private async Task DisconnectWhereAsync(Func<Connection, bool> predicate)
     {
         var owned = new List<Connection>();
         await lifecycleGate.WaitAsync();
         try
         {
-            foreach (var connection in connections.Values.Where(c => c.OwnerId == ownerId))
+            foreach (var connection in connections.Values.Where(predicate))
                 if (connections.TryRemove(connection.Id, out var removed)) owned.Add(removed);
         }
         finally { lifecycleGate.Release(); }
         await Task.WhenAll(owned.Select(CloseAsync));
     }
 
-    public async Task InvalidateChangedAsync(int ownerId, McpServerConfig[] saved, CancellationToken ct)
+    public async Task InvalidateChangedAsync(WorkspaceScope workspace, McpServerConfig[] saved, CancellationToken ct)
     {
         var fingerprints = saved.ToDictionary(s => s.Id, Fingerprint, StringComparer.Ordinal);
         var expired = new List<Connection>();
         await lifecycleGate.WaitAsync(ct);
         try
         {
-            foreach (var connection in connections.Values.Where(c => c.OwnerId == ownerId))
+            foreach (var connection in connections.Values.Where(c => c.Workspace == workspace))
             {
                 if ((!fingerprints.TryGetValue(connection.ServerId, out var fingerprint) || fingerprint != connection.ConfigFingerprint) &&
                     connections.TryRemove(connection.Id, out var removed))
@@ -125,9 +135,9 @@ public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolL
         foreach (var connection in expired) await CloseAsync(connection);
     }
 
-    private Connection FindConnection(int ownerId, string id)
+    private Connection FindConnection(WorkspaceScope workspace, string id)
     {
-        if (!connections.TryGetValue(id, out var connection) || connection.OwnerId != ownerId || connection.IsIdle)
+        if (!connections.TryGetValue(id, out var connection) || connection.Workspace != workspace || connection.IsIdle)
             throw new McpConnectionException("MCP connection is unavailable or expired. Connect again.", 404);
         return connection;
     }
@@ -159,7 +169,7 @@ public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolL
         {
             connection.Touch();
             connection.Operations.Release();
-            await logs.RecordAsync(connection.OwnerId, connection.Id, operation, status, timing.Elapsed.TotalMilliseconds);
+            await logs.RecordAsync(connection.Workspace, connection.Id, operation, status, timing.Elapsed.TotalMilliseconds);
         }
     }
 
@@ -192,11 +202,11 @@ public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolL
         try
         {
             await connection.Session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-            await logs.RecordAsync(connection.OwnerId, connection.Id, "disconnect", "ok", timing.Elapsed.TotalMilliseconds);
+            await logs.RecordAsync(connection.Workspace, connection.Id, "disconnect", "ok", timing.Elapsed.TotalMilliseconds);
         }
         catch (Exception)
         {
-            await logs.RecordAsync(connection.OwnerId, connection.Id, "disconnect", "error", timing.Elapsed.TotalMilliseconds);
+            await logs.RecordAsync(connection.Workspace, connection.Id, "disconnect", "error", timing.Elapsed.TotalMilliseconds);
         }
         finally { if (acquired) connection.Operations.Release(); }
     }
@@ -220,11 +230,11 @@ public sealed class McpConnectionRegistry(IMcpTransport transport, IMcpProtocolL
     private static string Fingerprint(McpServerConfig configuration) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(configuration)));
 
-    private sealed class Connection(string id, int ownerId, string serverId, string fingerprint, IMcpSession session)
+    private sealed class Connection(string id, WorkspaceScope workspace, string serverId, string fingerprint, IMcpSession session)
     {
         private long lastUsed = DateTimeOffset.UtcNow.UtcTicks;
         public string Id { get; } = id;
-        public int OwnerId { get; } = ownerId;
+        public WorkspaceScope Workspace { get; } = workspace;
         public string ServerId { get; } = serverId;
         public string ConfigFingerprint { get; } = fingerprint;
         public IMcpSession Session { get; } = session;

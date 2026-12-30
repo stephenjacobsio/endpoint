@@ -20,11 +20,11 @@ export function parseArguments(value:string):Record<string,unknown>{
   if(Object.keys(parsed).length>100)throw new Error('Arguments may contain at most 100 properties.')
   return parsed as Record<string,unknown>
 }
-async function call<T>(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',payload?:unknown,signal?:AbortSignal):Promise<T>{
+async function call<T>(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',payload?:unknown,signal?:AbortSignal,workspaceId?:string):Promise<T>{
   const timeout=AbortSignal.timeout(method==='POST'?45_000:20_000)
   const response=await fetch('/api/mcp/'+path,{
     method,credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([signal,timeout]):timeout,
-    headers:method==='GET'?{Accept:'application/json'}:{Accept:'application/json','Content-Type':'application/json','X-Endpoint-CSRF':'1'},
+    headers:method==='GET'?{Accept:'application/json',...(workspaceId ? {'X-Endpoint-Workspace': workspaceId} : {})}:{Accept:'application/json','Content-Type':'application/json','X-Endpoint-CSRF':'1',...(workspaceId ? {'X-Endpoint-Workspace': workspaceId} : {})},
     ...(method==='GET'?{}:{body:JSON.stringify(payload??{})}),
   })
   if(response.status===401)throw new McpError('Your session expired. Please sign in again.',401)
@@ -36,18 +36,18 @@ async function call<T>(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',payl
   return json as T
 }
 const connectionPath=(id:string)=>'connections/'+encodeURIComponent(id)
-export function loadServers(signal?:AbortSignal){return call<McpServerVersion>('servers','GET',undefined,signal)}
-export function saveServers(value:McpServerVersion){return call<McpServerVersion>('servers','PUT',value)}
-export async function connectServer(serverId:string){
-  const value=await call<McpConnection>('connect','POST',{serverId})
+export function loadServers(signal?:AbortSignal,workspaceId?:string){return call<McpServerVersion>('servers','GET',undefined,signal,workspaceId)}
+export function saveServers(value:McpServerVersion,workspaceId?:string){return call<McpServerVersion>('servers','PUT',value,undefined,workspaceId)}
+export async function connectServer(serverId:string,workspaceId?:string){
+  const value=await call<McpConnection>('connect','POST',{serverId},undefined,workspaceId)
   if(!value||typeof value.connectionId!=='string'||!Array.isArray(value.tools)||!Array.isArray(value.resources)||!Array.isArray(value.prompts))throw new Error('Invalid MCP discovery response.')
   return value
 }
-export function disconnectServer(id:string){return call<unknown>(connectionPath(id),'DELETE',{})}
-export function callTool(id:string,name:string,args:Record<string,unknown>,confirmed:boolean){
+export function disconnectServer(id:string,workspaceId?:string){return call<unknown>(connectionPath(id),'DELETE',{},undefined,workspaceId)}
+export function callTool(id:string,name:string,args:Record<string,unknown>,confirmed:boolean,workspaceId?:string){
   if(!confirmed)throw new Error('Explicit confirmation is required before calling a tool.')
-  return call<McpResult>(connectionPath(id)+'/tools/call','POST',{name,arguments:args,confirmed:true})
+  return call<McpResult>(connectionPath(id)+'/tools/call','POST',{name,arguments:args,confirmed:true},undefined,workspaceId)
 }
-export function readResource(id:string,uri:string){return call<McpResult>(connectionPath(id)+'/resources/read','POST',{uri})}
-export function getPrompt(id:string,name:string,args:Record<string,unknown>){return call<McpResult>(connectionPath(id)+'/prompts/get','POST',{name,arguments:args})}
-export function loadLogs(id:string,signal?:AbortSignal){return call<{entries:McpLog[]}>(connectionPath(id)+'/logs','GET',undefined,signal)}
+export function readResource(id:string,uri:string,workspaceId?:string){return call<McpResult>(connectionPath(id)+'/resources/read','POST',{uri},undefined,workspaceId)}
+export function getPrompt(id:string,name:string,args:Record<string,unknown>,workspaceId?:string){return call<McpResult>(connectionPath(id)+'/prompts/get','POST',{name,arguments:args},undefined,workspaceId)}
+export function loadLogs(id:string,signal?:AbortSignal,workspaceId?:string){return call<{entries:McpLog[]}>(connectionPath(id)+'/logs','GET',undefined,signal,workspaceId)}
