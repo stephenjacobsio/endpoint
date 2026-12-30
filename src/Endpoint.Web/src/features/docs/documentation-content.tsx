@@ -35,9 +35,8 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <ol>
           <li>Sign in or create an account if registration is available.</li>
           <li>Choose <strong>REST</strong>. Select <strong>New collection</strong> in Collections if needed, then create a <strong>New request</strong>.</li>
-          <li>Choose <strong>GET</strong> and enter this URL in the request address:</li>
+          <li>Choose the HTTP method and enter the actual API URL you want to call. New request drafts are intentionally empty.</li>
         </ol>
-        <CodeBlock>{jsonPlaceholder + '/posts/1'}</CodeBlock>
         <p>Click <strong>Send</strong>. The Response panel shows the actual HTTP status, elapsed time, and response data. Click <strong>Save</strong> to keep your workspace.</p>
       </div>
       <div className="docs-card">
@@ -65,22 +64,23 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
       <h3>Request configuration</h3>
       <dl className="docs-definition">
         <dt>Method and URL</dt><dd>Select GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS, then enter an absolute HTTP(S) URL or a URL containing variables.</dd>
-        <dt>Params</dt><dd>Click Add to create key/value pairs. Selected checkboxes enable parameters that are appended to the resolved URL.</dd>
+        <dt>Params</dt><dd>Click Add to create key/value pairs or use Bulk edit to paste several lines. Selected checkboxes enable parameters that are appended to the resolved URL.</dd>
         <dt>Headers</dt><dd>Enter enabled header names and values. Set Content-Type to application/json for JSON payloads.</dd>
         <dt>Body</dt><dd>Choose JSON, Text, XML or HTML syntax. The editor highlights and formats supported content. GET and HEAD requests omit their body.</dd>
-        <dt>Auth</dt><dd>Dedicated authentication management is planned. On your trusted self-hosted installation, configure explicit Authorization headers when an API requires them.</dd>
+        <dt>Auth</dt><dd>On a trusted self-hosted installation, choose Bearer, Basic or API key authentication. Reference environment variables for credentials. Auth settings are encrypted when saved and omitted from exports; public demo authentication is disabled.</dd>
+        <dt>Tests</dt><dd>Configure status, elapsed time, header, body and JSON value assertions; read results from the response Tests tab. Run ordered requests and their tests from a collection’s menu.</dd>
+        <dt>Docs and Code</dt><dd>Store request notes and generate cURL, JavaScript, C# or Python code. Snippets use placeholders until you opt in to actual values; review before sharing.</dd>
         <dt>Settings</dt><dd>Set Request timeout (seconds) between 1 and 30. Redirects are not followed automatically.</dd>
       </dl>
-      <h3>Create a post with JSONPlaceholder</h3>
-      <div className="docs-card">
-        <div className="docs-method"><span className="method-POST">POST</span><code>{jsonPlaceholder}/posts</code></div>
-        <p>Add <code>Content-Type: application/json</code> in Headers and enter this JSON in Body:</p>
-        <CodeBlock>{JSON.stringify({ title: 'Hello Endpoint', body: 'My first request', userId: 1 }, null, 2)}</CodeBlock>
-        <p>JSONPlaceholder returns a creation response but does not permanently create the post.</p>
-      </div>
+      <h3>Send a request with a body</h3>
+      <p>Select the method and body format required by the target API. Enter the actual payload defined by the service, and review the content type and optional auth before sending. Endpoint never preloads a sample request or fabricates a response.</p>
+      <h3>GraphQL queries and mutations</h3>
+      <p>Choose GraphQL in the Body syntax selector. Enter your actual GraphQL endpoint URL, then write a query or mutation, JSON variables (optional, must be an object), and operation name if needed. Endpoint uses HTTP POST and the JSON GraphQL envelope. Configure authorization in request headers or the Auth tab and save the request in your collection.</p>
+      <p>Inspect schema sends an explicit introspection query, without replacing the draft or running its assertions. Its results appear in the normal response viewer. Some servers disable introspection, which is reported as their actual response. A GraphQL response can contain errors alongside data even with HTTP 200. Subscriptions and automatic schema completion are not supported. Live execution is self-hosted only; public demo users can configure drafts. GraphQL bodies are omitted from exports to avoid leaking inline secrets.</p>
       <h3>Read your response</h3>
-      <p><strong>Pretty</strong> displays formatted data; <strong>Raw</strong> shows the response text; <strong>Preview</strong> presents supported data without executing HTML or scripts; <strong>Headers</strong> lists response headers. Status, timing, size and errors help diagnose the request.</p>
+      <p><strong>Pretty</strong> displays formatted data; <strong>Raw</strong> shows the response text; <strong>Preview</strong> presents supported data without executing HTML or scripts; <strong>Headers</strong> lists response headers. Status, timing, size and errors help diagnose the request. Copy or download the bounded response text. Use the layout button to stack the request and response panels or place them side by side. Cancel stops local waiting; it does not undo an operation on the server.</p>
       <div className="docs-shortcut"><span>Send request</span><kbd>Ctrl / Cmd + Enter</kbd></div>
+      <div className="docs-shortcut"><span>Save workspace</span><kbd>Ctrl / Cmd + S</kbd></div>
     </>
   },
   {
@@ -93,9 +93,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
           <li>Choose <strong>New</strong>, give your environment a name, and select it.</li>
           <li>In <strong>Variables</strong>, click <strong>Add</strong> and enter a name and value. Define <code>baseUrl</code> like any other variable.</li>
         </ol>
-        <dl className="docs-variable-list"><dt>baseUrl</dt><dd>{jsonPlaceholder}</dd><dt>postId</dt><dd>1</dd></dl>
-        <p>Use the following URL in your request:</p>
-        <CodeBlock>{'{{baseUrl}}/posts/{{postId}}'}</CodeBlock>
+        <p>Use your configured variable names in double braces to compose the actual request URL. No environment values are added automatically.</p>
         <p>Choose the environment from the selector at the top of REST workspace. The resolved URL below the request address lets you check the destination before sending. Click <strong>Save</strong>.</p>
       </div>
       <h3>Where variables work</h3>
@@ -120,7 +118,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
     id: 'runner', title: 'Request Runner', label: '05 / REPEAT REQUESTS', icon: Play,
     description: 'Run a single authorized request repeatedly and inspect real timing statistics.',
     content: <>
-      <div className="docs-card"><h3>Start a run</h3><ol><li>Configure a request and verify it with Send.</li><li>Click <strong>Runner</strong> beneath the address.</li><li>Choose <strong>Iterations</strong> (1–50) and <strong>Interval (seconds)</strong> (1–60). For a small check, start with 3 iterations and a 2-second interval.</li><li>Review the target address, then choose <strong>Start run</strong>.</li></ol></div>
+      <div className="docs-card"><h3>Start a run</h3><ol><li>Configure a request and verify it with Send.</li><li>Click <strong>Runner</strong> beneath the address.</li><li>Choose <strong>Iterations</strong> (1–50) and <strong>Interval (seconds)</strong> (1–60). Choose a count and interval appropriate to the service you are authorized to test.</li><li>Review the target address, then choose <strong>Start run</strong>.</li></ol></div>
       <h3>Understand the results</h3><p>Requests run sequentially with the selected interval between completions. The runner displays completed, succeeded and failed counts and average, minimum, p95 and maximum latency. Use <strong>Stop run</strong> to cancel.</p>
       <Note>A 10-minute server limit applies; the runner stops on network errors or HTTP 429. Repeating write methods requires explicit confirmation because requests may create, modify or delete data multiple times. Never use it to load-test services without authorization.</Note>
       <div className="docs-shortcut"><span>Open runner</span><kbd>Ctrl / Cmd + Shift + Enter</kbd></div>

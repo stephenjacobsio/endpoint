@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 test('REST and MCP execution require a real authenticated backend',async()=>{
   const source=await readFile(new URL('../src/App.tsx',import.meta.url),'utf8')
   assert.match(source,/canExecute=!demoMode&&healthy/)
-  assert.match(source,/disabled=\{!canExecute\|\|execution\?\.pending\}/)
+  assert.match(source,/disabled=\{\(!canExecute\|\|publicDemo&&draft.language==='graphql'\)&&!execution\?\.pending\}/)
   const mcp=await readFile(new URL('../src/features/mcp/McpWorkspace.tsx',import.meta.url),'utf8')
   assert.match(mcp,/canConnect=!demoMode&&!publicDemo&&networkReady&&store.loaded/)
   assert.match(mcp,/disabled=\{!canConnect\}/)

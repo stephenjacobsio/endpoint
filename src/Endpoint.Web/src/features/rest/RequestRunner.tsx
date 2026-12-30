@@ -4,8 +4,8 @@ import { Activity, CircleHelp, Play, Square, X } from 'lucide-react'
 import type { RestRequest, RestResponse, RunStatus } from './rest-api'
 import { cancelRun, durationUpperBound, getRun, latencyStats, requiresRepeatConfirmation, runIsActive, startRun } from './rest-api'
 
-export function RequestRunner({request, enabled, onClose, onResponse}: {
-  request: RestRequest; enabled: boolean; onClose: ()=>void; onResponse:(response: RestResponse)=>void
+export function RequestRunner({request, displayUrl, enabled, onClose, onResponse}: {
+  request: RestRequest; displayUrl?:string; enabled: boolean; onClose: ()=>void; onResponse:(response: RestResponse)=>void
 }) {
   const workspaceId = useActiveWorkspaceId()
   const [count,setCount]=useState(5)
@@ -58,7 +58,7 @@ export function RequestRunner({request, enabled, onClose, onResponse}: {
   return <div className="modal-overlay" onClick={()=>{if(!active&&!pending)onClose()}}>
     <section className="runner-modal settings-modal" role="dialog" aria-modal="true" aria-label="Request runner" onClick={e=>e.stopPropagation()}>
       <div className="modal-header"><div><div className="runner-eyebrow"><Activity size={15}/> REQUEST RUNNER</div><h2>Run request repeatedly</h2></div><button className="icon-button" disabled={active||pending} aria-label="Close runner" onClick={onClose}><X size={19}/></button></div>
-      <div className="runner-target"><b className={'method-'+request.method}>{request.method}</b><code title={request.url}>{request.url}</code></div>
+      <div className="runner-target"><b className={'method-'+request.method}>{request.method}</b><code title={displayUrl??request.url}>{displayUrl??request.url}</code></div>
       <div className="runner-inputs"><label>Iterations<input type="number" min={1} max={50} step={1} value={Number.isNaN(count)?'':count} onChange={e=>{setCount(e.target.valueAsNumber);setConfirmed(false)}} disabled={active||pending}/><small>1–50 requests</small></label><label>Interval (seconds)<input type="number" min={1} max={60} step={1} value={Number.isNaN(interval)?'':interval} onChange={e=>{setIntervalSeconds(e.target.valueAsNumber);setConfirmed(false)}} disabled={active||pending}/><small>1–60 seconds</small></label></div>
       <div className="runner-details"><CircleHelp size={15}/> Sequential execution · {request.timeoutSeconds}s timeout · {Number.isFinite(maxDuration)?Math.min(10,Math.ceil(maxDuration/60)):'—'} min maximum (server hard limit: 10 min)</div>
       {risky&&<label className="runner-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={pending||active}/><span>I understand that repeating this {request.method} request can create, change or delete data multiple times.</span></label>}

@@ -9,7 +9,7 @@ public static class WorkspaceValidation
     public const int MaxEnvironmentVariables = 65;
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HashSet<string> Methods = new(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"], StringComparer.Ordinal);
-    private static readonly HashSet<string> Languages = new(["json", "plaintext", "xml", "html"], StringComparer.Ordinal);
+    private static readonly HashSet<string> Languages = new(["json", "plaintext", "xml", "html", "graphql"], StringComparer.Ordinal);
 
     public static string ValidateAndSerialize(WorkspaceDocument? workspace)
     {
@@ -99,12 +99,34 @@ public static class WorkspaceValidation
                 throw Invalid("A request belongs to a missing folder or different collection.");
             if (request.Method is null || !Methods.Contains(request.Method) || request.Language is null || !Languages.Contains(request.Language))
                 throw Invalid("A request has an unsupported method or editor language.");
+            if (request.Language == "graphql" && request.Method != "POST") throw Invalid("GraphQL requests use HTTP POST.");
             ValidateText(request.Url, 4096, "Request URL");
             if (request.Body is not null && System.Text.Encoding.UTF8.GetByteCount(request.Body) > 64 * 1024)
                 throw Invalid("Request body exceeds 64 KiB.");
             if (request.TimeoutSeconds is < 1 or > 30) throw Invalid("Request timeout must be from 1 to 30 seconds.");
             ValidateKeyValues(request.Query, "Query");
             ValidateKeyValues(request.Headers, "Header");
+            if (request.Description is not null) ValidateText(request.Description, 8000, "Request notes");
+            if (request.Assertions is { } assertions)
+            {
+                ValidateItems(assertions, 20, "request tests");
+                foreach (var assertion in assertions)
+                {
+                    if (assertion.Type is not ("status" or "time" or "header" or "body" or "json"))
+                        throw Invalid("Unsupported response test type.");
+                    ValidateText(assertion.Key, 512, "Response test key");
+                    ValidateText(assertion.Expected, 4096, "Response test expectation");
+                }
+            }
+            if (request.Auth is { } auth)
+            {
+                if (auth.Type is not ("none" or "bearer" or "basic" or "apiKey") ||
+                    auth.Location is not (null or "header" or "query"))
+                    throw Invalid("Unsupported request authentication configuration.");
+                ValidateText(auth.Username ?? "", 4096, "Auth username");
+                ValidateText(auth.Value ?? "", 4096, "Auth credential");
+                ValidateText(auth.Key ?? "", 128, "Auth key name");
+            }
         }
     }
 

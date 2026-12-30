@@ -53,9 +53,9 @@ export function resolveRequestUrl(raw: string, query: KeyValue[]): string {
 }
 
 const jsonHeaders = { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Endpoint-CSRF': '1' }
-async function call<T>(path: string, method: 'GET'|'POST'|'DELETE', payload?: unknown, timeout = 15_000, workspaceId?:string): Promise<T> {
+async function call<T>(path: string, method: 'GET'|'POST'|'DELETE', payload?: unknown, timeout = 15_000, workspaceId?:string, signal?:AbortSignal): Promise<T> {
   const response = await fetch('/api/rest/' + path, {
-    credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(timeout), method,
+    credentials: 'same-origin', cache: 'no-store', signal: signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout), method,
     ...(method === 'GET' ? { headers: { Accept: 'application/json',...(workspaceId ? {'X-Endpoint-Workspace': workspaceId} : {}) } } : { headers: {...jsonHeaders,...(workspaceId ? {'X-Endpoint-Workspace': workspaceId} : {})}, body: JSON.stringify(payload ?? {}) }),
   })
   const isJson = response.headers.get('content-type')?.includes('application/json') || response.headers.get('content-type')?.includes('application/problem+json')
@@ -74,8 +74,8 @@ function validateRun(value: RunStatus): RunStatus {
      typeof value.total !== 'number' || typeof value.completed !== 'number') throw new Error('Invalid request runner response.')
   return value
 }
-export async function executeRequest(request: RestRequest,workspaceId?:string) {
-  return validateResponse(await call<RestResponse>('execute', 'POST', request, (request.timeoutSeconds + 8) * 1000,workspaceId))
+export async function executeRequest(request: RestRequest,workspaceId?:string,signal?:AbortSignal) {
+  return validateResponse(await call<RestResponse>('execute', 'POST', request, (request.timeoutSeconds + 8) * 1000,workspaceId,signal))
 }
 export async function startRun(request: RestRequest, options: RunOptions,workspaceId?:string) {
   return validateRun(await call<RunStatus>('runs', 'POST', {request, ...options},undefined,workspaceId))
