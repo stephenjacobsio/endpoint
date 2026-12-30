@@ -4,8 +4,8 @@ import type { WorkspaceSelection } from './features/organization/AccountWorkspac
 import { version } from './services/version'
 import { useCallback,useEffect,useRef,useState } from 'react'
 import { ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Columns2, Plus, Play, Save, Settings2, Sun, X, Zap } from 'lucide-react'
-import type { Health, Method, Theme, Workspace } from './types/workspace'
-import { getHealth, saveTheme } from './services/api'
+import type { Health, Method, Workspace } from './types/workspace'
+import { getHealth } from './services/api'
 import { ResponseViewer } from './features/rest/ResponseViewer'
 import { RequestRunner } from './features/rest/RequestRunner'
 import { LazyEditor } from './features/rest/LazyEditor'
@@ -39,6 +39,8 @@ import './features/organization/organization.css'
 import { McpWorkspace } from './features/mcp/McpWorkspace'
 import { DocumentationButton } from './features/docs/DocumentationButton'
 import { AccountMenu } from './features/auth/AccountMenu'
+import { SettingsDialog } from './features/settings/SettingsDialog'
+import { useAppPreferences } from './features/settings/preferences'
 
 const methods:Method[]=['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']
 const methodText=(m:Method)=>m==='DELETE'?'DEL':m
@@ -60,7 +62,8 @@ interface AppProps {
 function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = false, onExit, exitPending = false, exitError }: AppProps & { selection?:WorkspaceSelection }) {
   const workspaceId=useActiveWorkspaceId()
   const [workspace,setWorkspace]=useState<Workspace>('rest')
-  const [theme,setTheme]=useState<Theme>(()=>localStorage.getItem('endpoint-theme')==='light'?'light':'dark')
+  const preferences=useAppPreferences(demoMode)
+  const {theme,layout,defaultTimeoutSeconds}=preferences.value
   const [health,setHealth]=useState<Health|null>(null)
   const [healthError,setHealthError]=useState(false)
   const [checking,setChecking]=useState(true)
@@ -81,8 +84,6 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   const [mcpDirty,setMcpDirty]=useState(false)
   const [mcpBusy,setMcpBusy]=useState(false)
   const [split,setSplit]=useState(46)
-  const [layout,setLayout]=useState<"side"|"stacked">(()=>localStorage.getItem("endpoint-layout")==="stacked"?"stacked":"side")
-  useEffect(()=>localStorage.setItem("endpoint-layout",layout),[layout])
   const [tabViews,setTabViews]=useState<Record<string,TabView>>({})
   const [executions,setExecutions]=useState<Record<string,Execution>>({})
   const [runner,setRunner]=useState<{draftId:string;request:RestRequest;displayUrl:string;assertions:RequestAssertion[]}|null>(null)
@@ -91,7 +92,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   const [collectionRun,setCollectionRun]=useState<{name:string;items:CollectionRunItem[]}|null>(null)
   const [renaming,setRenaming]=useState<string|null>(null)
 
-  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('endpoint-theme',theme)},[theme])
+  useEffect(()=>{document.documentElement.dataset.theme=theme},[theme])
   useEffect(()=>{
     const ac=new AbortController()
     const check=async()=>{setChecking(true);try{setHealth(await getHealth(ac.signal));setHealthError(false)}catch{if(!ac.signal.aborted){setHealth(null);setHealthError(true)}}finally{if(!ac.signal.aborted)setChecking(false)}}
@@ -197,11 +198,12 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   function openRequest(id:string){setWorkspace('rest');setActive(id);setTabs(old=>old.includes(id)?old:[...old,id]);setRenaming(null)}
   function closeTab(id:string){const remain=tabs.filter(t=>t!==id);setTabs(remain);if(active===id){setRenaming(null);setActive(remain[remain.length-1]??'')}}
   function newRequest(explicitTarget?:Target){
+    if(preferences.loading){setOrganizationError("Wait for your app preferences to load before creating a request.");return}
     const target=explicitTarget??(draft.collectionId?{collectionId:draft.collectionId,folderId:draft.folderId??null}:data.collections[0]?{collectionId:data.collections[0].id,folderId:null}:null)
     if(!target){setOrganizationAction({type:'collection'});return}
     if(data.requests.length>=200){setOrganizationError('Workspace limit: 200 requests.');return}
     const id=crypto.randomUUID()
-    organization.setDocument(old=>({...old,requests:[...old.requests,{...emptyDraft,id,name:'Untitled request',...target}]}))
+    organization.setDocument(old=>({...old,requests:[...old.requests,{...emptyDraft,id,name:'Untitled request',timeoutSeconds:defaultTimeoutSeconds,...target}]}))
     openRequest(id);setRenaming(id)
   }
   function duplicateRequest(id:string){
@@ -242,7 +244,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
       else if(action.type==='delete-environment')organization.setDocument(old=>{const remaining=old.environments.filter(e=>e.id!==action.id);return {...old,environments:remaining,selectedEnvironmentId:old.selectedEnvironmentId===action.id?remaining[0]?.id??null:old.selectedEnvironmentId}})
     }catch(cause){setOrganizationError(cause instanceof Error?cause.message:'Workspace change failed.')}
   }
-  function toggleTheme(){const next=theme==='dark'?'light':'dark';setTheme(next);if(!demoMode&&health?.status==='healthy')void saveTheme(next).catch(()=>{})}
+  function toggleTheme(){void preferences.save({...preferences.value,theme:theme==='dark'?'light':'dark'}).then(ok=>{if(!ok)setSettings(true)})}
   useEffect(()=>{
     function shortcuts(event:KeyboardEvent){
       if(event.isComposing||event.repeat||runner||collectionRun||settings||renaming||organizationAction||exchange||document.querySelector('.docs-dialog[open], .account-workspace-picker [role=dialog]'))return
@@ -261,7 +263,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     return()=>window.removeEventListener('keydown',shortcuts,true)
   })
   function canLeaveWorkspace(){
-    if(organization.saving||mcpBusy||runner||collectionRun||exchange||Object.values(executions).some(result=>result.pending)){
+    if(preferences.saving||organization.saving||mcpBusy||runner||collectionRun||exchange||Object.values(executions).some(result=>result.pending)){
       setOrganizationError('Finish the current save, request, runner or MCP operation before switching workspaces.')
       return false
     }
@@ -287,7 +289,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
         <div className="status-pulse" title={health?.checkedAt??'Live API health'}><span className={'status-dot '+(healthy?'green':checking?'amber':'muted')}></span><span>{status}</span></div>
         <div className="separator"/>
         <DocumentationButton publicDemo={publicDemo} />
-        <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
+        <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" disabled={preferences.loading||preferences.saving} onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
         <button className="icon-button" title="Settings" aria-label="Settings" onClick={()=>setSettings(true)}><Settings2 size={17}/></button>
         {publicDemo && <span className="demo-label" title="Public demo sends real REST requests to JSONPlaceholder; upstream writes are simulated. MCP connections are disabled on the public site.">PUBLIC DEMO</span>}
         {demoMode ? <>
@@ -327,7 +329,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
                 <select aria-label="HTTP method" value={draft.method} disabled={draft.language==='graphql'} className={'method-select method-'+draft.method} onChange={e=>updateDraft({method:e.target.value as Method})}>{methods.map(m=><option key={m}>{m}</option>)}</select>
                 <input aria-label="Request URL" maxLength={4096} placeholder="Enter an HTTP request URL" value={draft.url} onChange={e=>updateDraft({url:e.target.value})}/>
               <button className="send-button" disabled={(!canExecute||publicDemo&&draft.language==='graphql')&&!execution?.pending} title={publicDemo&&draft.language==='graphql'?'GraphQL execution requires self-hosting Endpoint':execution?.pending?'Cancel request':demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request (Ctrl/Cmd+Enter)'} onClick={()=>execution?.pending?controllers.current.get(draft.id)?.abort():void sendRequest()}>{execution?.pending?'Cancel':'Send'} {execution?.pending?<X size={16}/>:<ArrowRight size={16}/>}</button></div>
-              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title="Open runner (Ctrl/Cmd+Shift+Enter)" onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} onClick={()=>setLayout(layout==="side"?"stacked":"side")}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?'REST execution ready':'Backend unavailable'}</span></div>
+              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title="Open runner (Ctrl/Cmd+Shift+Enter)" onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} disabled={preferences.loading||preferences.saving} onClick={()=>void preferences.save({...preferences.value,layout:layout==="side"?"stacked":"side"}).then(ok=>{if(!ok)setSettings(true)})}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?'REST execution ready':'Backend unavailable'}</span></div>
             </div>
             <div className={"editor-split "+(layout==="stacked"?"stacked":"")} style={layout==="stacked"?{gridTemplateRows:`minmax(130px,${split}fr) 7px minmax(130px,${100-split}fr)`}:{gridTemplateColumns:`minmax(280px,${split}fr) 7px minmax(300px,${100-split}fr)`}}>
               <section className="editor-pane request-pane">
@@ -369,7 +371,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     {exchange&&<ExchangeDialog document={data} demoMode={demoMode} onClose={()=>setExchange(false)} onImport={value=>organization.setDocument(value)}/>}
     {collectionRun&&<CollectionRunner name={collectionRun.name} items={collectionRun.items} workspaceId={workspaceId} enabled={canExecute} onClose={()=>setCollectionRun(null)} onResult={onCollectionResult}/>}
     {runner&&<RequestRunner request={runner.request} displayUrl={runner.displayUrl} enabled={canExecute} onClose={()=>setRunner(null)} onResponse={onRunnerResponse}/>}
-    {settings&&<div className="modal-overlay" onClick={()=>setSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-label="Workspace settings" onClick={e=>e.stopPropagation()}><div className="modal-header"><h2>Workspace settings</h2><button className="icon-button" title="Close settings" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={19}/></button></div><div className="setting-row"><div><b>Appearance</b><p>Switch the workspace color theme.</p></div><button className="small-button" onClick={toggleTheme}>{theme==='dark'?<Sun size={16}/>:<Moon size={16}/>} {theme==='dark'?'Light':'Dark'} mode</button></div><div className="setting-row"><div><b>Backend</b><p>{health?.service??'Not connected'} • {health?.version??'frontend preview'}</p></div><span className="pill">{status}</span></div><div className="setting-row"><div><b>Database</b><p>PostgreSQL via EF Core</p></div><span className="pill">{health?.database??'not connected'}</span></div><div className="settings-info"><h3>REST editor and shortcuts</h3><p>Self-hosted Endpoint is a trusted private app. Signed-in users can execute HTTP requests and run a bounded sequence. In public demo mode, REST requests go to JSONPlaceholder, which simulates mutations without persisting them; MCP connections are disabled on the public site. Do not enter sensitive data. Use Ctrl/Cmd+Enter to send and Ctrl/Cmd+Shift+Enter to open the runner. Workspace Save persists encrypted local drafts and environments. Exports redact credentials. MCP servers support Streamable HTTP with explicit tool invocation confirmation.</p></div><button className="primary" onClick={()=>setSettings(false)}>Done</button></section></div>}
+    {settings&&<SettingsDialog preferences={preferences.value} loading={preferences.loading} saving={preferences.saving} error={preferences.error} accountName={accountName} health={health} status={status} version={version} demoMode={demoMode} onSave={preferences.save} onRetry={preferences.reload} onClose={()=>setSettings(false)} />}
   </div>
 }
 function App(props:AppProps){

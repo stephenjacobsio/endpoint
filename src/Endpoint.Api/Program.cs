@@ -133,11 +133,13 @@ app.MapGet("/api/preferences", async (HttpContext context, EndpointDbContext db,
 {
     var ownerId = OrganizationEndpoints.OwnerId(context);
     var value = await db.WorkspacePreferences.AsNoTracking().SingleOrDefaultAsync(x => x.Id == ownerId, ct);
-    return Results.Ok(new { theme = value?.Theme ?? "dark" });
+    return Results.Ok(PreferenceUpdate.From(value));
 }).RequireAuthorization();
 app.MapPut("/api/preferences", async (PreferenceUpdate update, HttpContext context, EndpointDbContext db, CancellationToken ct) =>
 {
-    if (update.Theme is not ("dark" or "light")) return Results.BadRequest(new { error = "Theme must be dark or light." });
+    if (update.Theme is not null and not ("dark" or "light")) return Results.BadRequest(new { error = "Theme must be dark or light." });
+    if (update.Layout is not null and not ("side" or "stacked")) return Results.BadRequest(new { error = "Layout must be side or stacked." });
+    if (update.DefaultTimeoutSeconds is < 1 or > 30) return Results.BadRequest(new { error = "Default timeout must be between 1 and 30 seconds." });
     var ownerId = OrganizationEndpoints.OwnerId(context);
     var value = await db.WorkspacePreferences.FindAsync([ownerId], ct);
     if (value is null)
@@ -145,10 +147,12 @@ app.MapPut("/api/preferences", async (PreferenceUpdate update, HttpContext conte
         value = new() { Id = ownerId };
         db.WorkspacePreferences.Add(value);
     }
-    value.Theme = update.Theme;
+    if (update.Theme is not null) value.Theme = update.Theme;
+    if (update.Layout is not null) value.Layout = update.Layout;
+    if (update.DefaultTimeoutSeconds is not null) value.DefaultTimeoutSeconds = update.DefaultTimeoutSeconds.Value;
     value.UpdatedAt = DateTimeOffset.UtcNow;
     await db.SaveChangesAsync(ct);
-    return Results.Ok(new { theme = value.Theme });
+    return Results.Ok(PreferenceUpdate.From(value));
 }).RequireAuthorization();
 app.MapFallback("/api/{**path}", context =>
 {
@@ -159,5 +163,8 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapFallbackToFile("index.html");
 app.Run();
-public sealed record PreferenceUpdate(string Theme);
+public sealed record PreferenceUpdate(string? Theme, string? Layout, int? DefaultTimeoutSeconds)
+{
+    public static PreferenceUpdate From(WorkspacePreference? value) => new(value?.Theme ?? "dark", value?.Layout ?? "side", value?.DefaultTimeoutSeconds ?? 15);
+}
 public partial class Program { }

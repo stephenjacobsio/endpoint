@@ -73,5 +73,7 @@ public sealed class WorkspacePreference
 {
     public int Id { get; set; }
     public string Theme { get; set; } = "dark";
+    public string Layout { get; set; } = "side";
+    public int DefaultTimeoutSeconds { get; set; } = 15;
     public DateTimeOffset UpdatedAt { get; set; }
 }

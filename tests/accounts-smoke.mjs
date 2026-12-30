@@ -31,10 +31,15 @@ secondWorkspace.workspace.requests.push({id:'second-request',collectionId:'secon
   method:'GET',url:'http://localhost:5000',body:null,query:[],headers:[],timeoutSeconds:15,language:'json'})
 await api('workspace', {cookie:second.session,method:'PUT',body:secondWorkspace})
 assert.deepEqual((await api('workspace',{cookie:owner.session})).data,firstWorkspace)
-await api('preferences',{cookie:owner.session,method:'PUT',body:{theme:'light'}})
-assert.equal((await api('preferences',{cookie:second.session})).data.theme,'dark')
+await api('preferences',{cookie:owner.session,method:'PUT',body:{theme:'light',layout:'stacked',defaultTimeoutSeconds:27}})
+assert.deepEqual((await api('preferences',{cookie:second.session})).data,{theme:'dark',layout:'side',defaultTimeoutSeconds:15})
+await api('preferences',{cookie:owner.session,method:'PUT',body:{layout:'other'},status:400})
+await api('preferences',{cookie:owner.session,method:'PUT',body:{defaultTimeoutSeconds:31},status:400})
+await api('preferences',{cookie:owner.session,method:'PUT',body:{defaultTimeoutSeconds:0},status:400})
 await api('preferences',{cookie:second.session,method:'PUT',body:{theme:'dark'}})
-assert.equal((await api('preferences',{cookie:owner.session})).data.theme,'light')
+assert.deepEqual((await api('preferences',{cookie:owner.session})).data,{theme:'light',layout:'stacked',defaultTimeoutSeconds:27})
+await api('preferences',{cookie:owner.session,method:'PUT',body:{theme:'dark'}})
+assert.deepEqual((await api('preferences',{cookie:owner.session})).data,{theme:'dark',layout:'stacked',defaultTimeoutSeconds:27})
 const firstMcp=(await api('mcp/servers',{cookie:owner.session})).data
 const secondMcp=(await api('mcp/servers',{cookie:second.session})).data
 assert.deepEqual(secondMcp.servers,[])
