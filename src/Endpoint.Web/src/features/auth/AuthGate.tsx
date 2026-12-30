@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, Braces, Eye, EyeOff, Globe2, LockKeyhole, Server, ShieldCheck, Zap } from 'lucide-react'
 import App from '../../App'
-import { authMutation, getAuthStatus } from './auth-api'
+import { authMutation, getAuthStatus, TwoFactorRequiredError } from './auth-api'
 import type { AuthStatus } from './auth-api'
 import './auth.css'
 import { DocumentationButton } from '../docs/DocumentationButton'
@@ -21,6 +21,8 @@ export function AuthGate() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
+  const [secondFactor, setSecondFactor] = useState("")
+  const [needsFactor, setNeedsFactor] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -83,7 +85,7 @@ export function AuthGate() {
     }
     setPending(true)
     try {
-      await authMutation(setup ? 'setup' : signup ? 'signup' : 'login', { username: name, password })
+      await authMutation(setup ? 'setup' : signup ? 'signup' : 'login', { username: name, password, ...(!creating && needsFactor ? { secondFactor } : {}) })
       const status = await getAuthStatus()
       if (!status.authenticated) throw new Error('A session could not be verified. Please try signing in.')
       verified.current=status
@@ -92,7 +94,11 @@ export function AuthGate() {
       setPassword('')
       setConfirmation('')
       setShowPassword(false)
+      setNeedsFactor(false)
+      setSecondFactor('')
     } catch (cause) {
+      if (cause instanceof TwoFactorRequiredError) setNeedsFactor(true)
+      setSecondFactor('')
       setError(cause instanceof Error ? cause.message : 'Unable to sign in.')
     } finally {
       setPending(false)
@@ -111,6 +117,8 @@ export function AuthGate() {
       setSession(status)
       setRegistering(false)
       setPassword('')
+      setNeedsFactor(false)
+      setSecondFactor('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to sign out.')
     } finally {
@@ -162,14 +170,17 @@ export function AuthGate() {
           <p className="auth-description">{setup ? 'Set up the first owner for this Endpoint installation.' : signup ? 'Create your own private workspace.' : 'Sign in to access your developer workspace.'}</p>
           <form className="auth-form" onSubmit={submit}>
             <label htmlFor="account-username">Username</label>
-            <input id="account-username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required maxLength={64} placeholder="Your username" disabled={pending} />
+            <input id="account-username" value={username} onChange={e => { setUsername(e.target.value); setNeedsFactor(false); setSecondFactor("") }} autoComplete="username" required maxLength={64} placeholder="Your username" disabled={pending} />
             <label htmlFor="account-password">Password</label>
-            <div className="password-field"><input id="account-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete={creating ? 'new-password' : 'current-password'} required maxLength={128} placeholder={creating ? 'At least 12 characters' : 'Your password'} disabled={pending}/><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div>
+            <div className="password-field"><input id="account-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => { setPassword(e.target.value); setNeedsFactor(false); setSecondFactor("") }} autoComplete={creating ? 'new-password' : 'current-password'} required maxLength={128} placeholder={creating ? 'At least 12 characters' : 'Your password'} disabled={pending}/><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div>
             {creating && <><label htmlFor="confirm-password">Confirm password</label><input id="confirm-password" type="password" value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password" required maxLength={128} placeholder="Repeat your password" disabled={pending}/></>}
+            {!creating && needsFactor && <><label htmlFor="second-factor">Authenticator or recovery code</label>
+              <input id="second-factor" value={secondFactor} onChange={e => setSecondFactor(e.target.value)} autoComplete="one-time-code" maxLength={64} required placeholder="6-digit code or recovery code" disabled={pending} autoFocus />
+              <small className="auth-fineprint">Use a new authenticator code, or one of the recovery codes you saved.</small></>}
             {error && <div role="alert" className="auth-error">{error}</div>}
             <button className="auth-primary" type="submit" disabled={pending}>{pending ? 'Please wait…' : setup ? 'Create owner account' : signup ? 'Sign up' : 'Sign in'}{pending ? <span className="auth-spinner" /> : <ArrowRight size={18}/>}</button>
           </form>
-          {session?.registrationEnabled && session.initialized && <button className="auth-secondary" type="button" onClick={() => { setRegistering(value => !value); setError(''); setPassword(''); setConfirmation('') }}>{signup ? 'Already have an account? Sign in' : 'New to Endpoint? Sign up'}</button>}
+          {session?.registrationEnabled && session.initialized && <button className="auth-secondary" type="button" onClick={() => { setRegistering(value => !value); setError(''); setPassword(''); setConfirmation(''); setNeedsFactor(false); setSecondFactor('') }}>{signup ? 'Already have an account? Sign in' : 'New to Endpoint? Sign up'}</button>}
           {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST requests go to JSONPlaceholder (mutations are not stored upstream); MCP connections are disabled on the public site. Do not enter confidential data.</p>}
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password. Additional registration is disabled.' : 'Authentication is managed by the server.'}</p>
         </>}

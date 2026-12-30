@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.DataProtection;
 using Endpoint.Api.Data;
 using Endpoint.Api.Demo;
 using Endpoint.Api.Mcp;
@@ -28,7 +29,8 @@ public static class AuthEndpoints
                 authenticated = account is not null,
                 username = account?.Username,
                 registrationEnabled = mode.AllowRegistration,
-                publicDemo = mode.PublicDemo
+                publicDemo = mode.PublicDemo,
+                twoFactorEnabled = account?.TotpProtectedSecret is not null
             });
         });
         auth.MapPost("/setup", async (Credentials request, EndpointDbContext db, IPasswordHasher<OwnerAccount> hasher,
@@ -38,6 +40,7 @@ public static class AuthEndpoints
             HttpContext context, DeploymentMode mode, CancellationToken ct) =>
             await CreateAccountAsync(request, db, hasher, context, mode, firstAccount: false, ct)).RequireRateLimiting("auth");
         auth.MapPost("/login", LoginAsync).RequireRateLimiting("auth");
+        MfaEndpoints.Map(auth);
         auth.MapPost("/logout", async (HttpContext context, McpConnectionRegistry registry) =>
         {
             if (context.User.Identity?.IsAuthenticated == true &&
@@ -85,35 +88,50 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> LoginAsync(Credentials request, EndpointDbContext db,
-        IPasswordHasher<OwnerAccount> hasher, HttpContext context, CancellationToken ct)
+        IPasswordHasher<OwnerAccount> hasher, HttpContext context, IDataProtectionProvider protection, CancellationToken ct)
     {
         var username = request.Username?.Trim() ?? "";
         if (username.Length > 64 || request.Password is null || request.Password.Length > 128)
             return Results.Json(new { error = "Invalid username or password." }, statusCode: 401);
         var normalized = username.ToUpperInvariant();
-        var owner = await db.OwnerAccounts.SingleOrDefaultAsync(x => x.NormalizedUsername == normalized, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var owner = (await db.OwnerAccounts.FromSqlInterpolated($"""SELECT * FROM "OwnerAccounts" WHERE "NormalizedUsername" = {normalized} FOR UPDATE""").ToListAsync(ct)).SingleOrDefault();
         if (owner is null)
             return Results.Json(new { error = "Invalid username or password." }, statusCode: 401);
         var verification = hasher.VerifyHashedPassword(owner, owner.PasswordHash, request.Password);
         if (verification == PasswordVerificationResult.Failed)
             return Results.Json(new { error = "Invalid username or password." }, statusCode: 401);
+        if (owner.TotpProtectedSecret is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.SecondFactor))
+                return Results.Json(new { error = "Enter your authenticator or recovery code.", code = "two_factor_required" }, statusCode: 401);
+            var result = MfaEndpoints.CheckFactor(owner, request.SecondFactor, protection);
+            if (result is not null)
+            {
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return result;
+            }
+        }
         if (verification == PasswordVerificationResult.SuccessRehashNeeded)
         {
             owner.PasswordHash = hasher.HashPassword(owner, request.Password);
-            await db.SaveChangesAsync(ct);
         }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await SignInAsync(context, owner);
         return Results.Ok(new { initialized = true, authenticated = true, username = owner.Username });
     }
 
-    private static Task SignInAsync(HttpContext context, OwnerAccount owner)
+    internal static Task SignInAsync(HttpContext context, OwnerAccount owner)
     {
         var identity = new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, owner.Id.ToString()),
-            new Claim(ClaimTypes.Name, owner.Username)
+            new Claim(ClaimTypes.Name, owner.Username),
+            new Claim("endpoint_session_version", owner.SessionVersion.ToString())
         ], CookieAuthenticationDefaults.AuthenticationScheme);
         return context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
     }
-    public sealed record Credentials(string? Username, string? Password);
+    public sealed record Credentials(string? Username, string? Password, string? SecondFactor = null);
 }

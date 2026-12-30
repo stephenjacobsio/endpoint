@@ -45,6 +45,11 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <p>Use the workspace selector in the header to separate projects, clients or experiments. Create a new workspace with the plus button, rename the selected workspace with the pencil, and delete it with the trash icon. Every new account and workspace starts empty, without preloaded examples. Existing saved data remains unchanged.</p>
         <p>Save changes before switching. Each workspace has its own saved requests, environments, history and MCP configuration; switching never copies records. Deleting a workspace permanently removes its records. At least one workspace must remain.</p>
       </div>
+      <div className="docs-card">
+        <h3>Protect your account with two-factor authentication</h3>
+        <p>Open your avatar menu and select <strong>Two-factor authentication</strong>. Confirm your password, enter the setup key in your preferred authenticator app (time-based, six digits and 30 seconds), then confirm with a current code. Save your ten single-use recovery codes somewhere secure before closing the dialog.</p>
+        <p>When signing in, enter your password and a fresh authenticator or recovery code. Disabling protection requires both your password and a valid factor. Changing protection signs out other sessions. No paid authentication provider is required.</p>
+      </div>
       <h3>REST and MCP in every workspace</h3>
       <div className="docs-card-grid">
         <div className="docs-card"><Globe2 size={20} /><h4>REST</h4><p>Build, save, run and inspect HTTP requests.</p></div>

@@ -4,6 +4,7 @@ export interface AuthStatus {
   username?: string
   registrationEnabled?: boolean
   publicDemo?: boolean
+  twoFactorEnabled?: boolean
 }
 
 export async function getAuthStatus(signal?: AbortSignal): Promise<AuthStatus> {
@@ -26,7 +27,7 @@ export async function getAuthStatus(signal?: AbortSignal): Promise<AuthStatus> {
 }
 
 export async function authMutation(action: 'setup' | 'signup' | 'login' | 'logout', credentials?: {
-  username: string; password: string
+  username: string; password: string; secondFactor?: string
 }): Promise<void> {
   const response = await fetch('/api/auth/' + action, {
     method: 'POST',
@@ -39,7 +40,25 @@ export async function authMutation(action: 'setup' | 'signup' | 'login' | 'logou
     if (response.status === 429) throw new Error('Too many attempts. Wait a minute and try again.')
     const error = response.headers.get('content-type')?.includes('application/json')
       ? await response.json().catch(() => null) : null
+    if (error?.code === "two_factor_required") throw new TwoFactorRequiredError(error.error)
     throw new Error(typeof error?.error === 'string' ? error.error
       : 'Authentication service unavailable. Try again.')
   }
+}
+
+export class TwoFactorRequiredError extends Error {}
+
+export async function mfaRequest<T>(action: 'status' | 'setup' | 'enable' | 'disable', body?: {
+  password: string; enrollment?: string; code?: string
+}): Promise<T> {
+  const response = await fetch('/api/auth/mfa/' + action, {
+    method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Endpoint-CSRF': '1' },
+    ...(body ? {body: JSON.stringify(body)} : {}),
+  })
+  const result = response.headers.get('content-type')?.includes('application/json') ? await response.json().catch(() => null) : null
+  if (response.status === 429) throw new Error('Too many attempts. Wait and try again.')
+  if (!response.ok || !result) throw new Error(typeof result?.error === 'string' ? result.error : 'Account security unavailable. Please try again.')
+  return result as T
 }

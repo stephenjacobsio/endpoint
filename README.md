@@ -165,3 +165,8 @@ REST execution checks DNS answers and connects only to an approved address; priv
 MCP uses the [official MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/). See [ROADMAP.md](ROADMAP.md) for distribution and upcoming GraphQL work.
 
 MIT license.
+
+### Optional two-factor authentication
+Open your avatar menu and select **Two-factor authentication**. Confirm your current password, add the setup key manually to any standard time-based authenticator app (6 digits, 30 seconds), and confirm with a current code. Save the ten recovery codes in a secure location; each is single-use and shown only once. On subsequent sign-ins, supply your password and a fresh authenticator code or recovery code. Turning two-factor authentication off requires the password and a valid factor. Enabling or disabling protection invalidates existing sessions. Account-level limits protect against repeated code guessing; codes cannot be replayed. No paid service is required.
+
+Keep your authenticator, recovery codes, PostgreSQL backups and Endpoint data-protection key ring secure. The TOTP seed is protected using ASP.NET Data Protection and recovery codes are stored only as hashes. Preserve the key ring when restoring an installation. Do not run a pre-2FA application version against an MFA-enabled database: older code cannot enforce the second factor. Use a compatible release or a verified backup if rollback is necessary.
