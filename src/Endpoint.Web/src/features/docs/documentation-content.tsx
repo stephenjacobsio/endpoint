@@ -42,7 +42,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
       </div>
       <div className="docs-card">
         <h3>Manage multiple workspaces</h3>
-        <p>Use the workspace selector in the header to separate projects, clients or experiments. Create a new workspace with the plus button, rename the selected workspace with the pencil, and delete it with the trash icon. New workspaces start empty; existing data remains in your Default workspace.</p>
+        <p>Use the workspace selector in the header to separate projects, clients or experiments. Create a new workspace with the plus button, rename the selected workspace with the pencil, and delete it with the trash icon. Every new account and workspace starts empty, without preloaded examples. Existing saved data remains unchanged.</p>
         <p>Save changes before switching. Each workspace has its own saved requests, environments, history and MCP configuration; switching never copies records. Deleting a workspace permanently removes its records. At least one workspace must remain.</p>
       </div>
       <h3>REST and MCP in every workspace</h3>

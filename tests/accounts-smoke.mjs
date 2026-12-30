@@ -25,7 +25,10 @@ assert.ok(owner.session && second.session)
 const firstWorkspace = (await api('workspace', {cookie:owner.session})).data
 const secondWorkspace = (await api('workspace', {cookie:second.session})).data
 assert.equal(secondWorkspace.revision,1)
-secondWorkspace.workspace.requests[0].name = 'Second account only'
+assert.deepEqual(secondWorkspace.workspace,{collections:[],folders:[],requests:[],environments:[],selectedEnvironmentId:null})
+secondWorkspace.workspace.collections.push({id:'second',name:'Second account collection'})
+secondWorkspace.workspace.requests.push({id:'second-request',collectionId:'second',folderId:null,name:'Second account only',
+  method:'GET',url:'http://localhost:5000',body:null,query:[],headers:[],timeoutSeconds:15,language:'json'})
 await api('workspace', {cookie:second.session,method:'PUT',body:secondWorkspace})
 assert.deepEqual((await api('workspace',{cookie:owner.session})).data,firstWorkspace)
 await api('preferences',{cookie:owner.session,method:'PUT',body:{theme:'light'}})

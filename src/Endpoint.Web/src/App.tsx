@@ -239,7 +239,6 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
 
     {demoMode&&<div className="demo-banner"><CircleHelp size={15}/> Offline UI preview · not signed in · nothing is saved to the server.</div>}
     {exitError&&<div className="demo-banner" role="alert">{exitError}</div>}
-    {publicDemo && workspace==='rest' && <div className="workspace-state-banner" role="note">Live JSONPlaceholder API · POST, PUT, PATCH and DELETE responses are simulated upstream; later GETs still return the original data. Do not enter secrets.</div>}
     {(organization.error||organizationError)&&<div className="workspace-state-banner" role="alert">{organization.error||organizationError}{organization.conflict&&<button className="small-button" onClick={reloadWorkspace}>Reload server version</button>}</div>}
     <div className="workbench">
       <nav className="rail" aria-label="Secondary navigation">

@@ -314,10 +314,11 @@ try {
   await inspectLanHost(port)
 
   const draft = (await api(base,'workspace',{authenticated:true})).data
-  assert.ok(draft.workspace.collections.length && draft.workspace.requests.length, 'First-run workspace seed is missing.')
-  const target = draft.workspace.requests[0]
-  target.name = 'Compose persisted draft'
-  target.headers = [...target.headers,{key:'Authorization',value:draftCanary,enabled:false}]
+  assert.deepEqual(draft.workspace,{collections:[],folders:[],requests:[],environments:[],selectedEnvironmentId:null},'New installation must start empty.')
+  draft.workspace.collections.push({id:'compose-collection',name:'Compose test collection'})
+  draft.workspace.requests.push({id:'compose-request',collectionId:'compose-collection',folderId:null,name:'Compose persisted draft',
+    method:'GET',url:'http://localhost:5000',body:null,query:[],headers:[{key:'Authorization',value:draftCanary,enabled:false}],
+    timeoutSeconds:15,language:'json'})
   const savedDraft = (await api(base,'workspace',{method:'PUT',authenticated:true,body:draft})).data
   assert.equal(savedDraft.revision,draft.revision+1)
 

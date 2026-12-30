@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Endpoint.Api.Data;
-using Endpoint.Api.Demo;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -9,7 +8,7 @@ namespace Endpoint.Api.Organization;
 
 // A single versioned aggregate keeps moves, deletes and related changes atomic.
 // All request/environment fields, including credentials, are encrypted at rest.
-public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider protection, DeploymentMode mode)
+public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider protection)
 {
     private readonly IDataProtector protector = protection.CreateProtector("Endpoint.WorkspaceDocument.v1");
 
@@ -17,8 +16,7 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
     {
         var row = await db.SavedWorkspaces.AsNoTracking().SingleOrDefaultAsync(w => w.OwnerId == scope.OwnerId && w.WorkspaceId == scope.WorkspaceId, ct);
         if (row is not null) return Decode(row);
-        var isInitial = await db.AccountWorkspaces.AnyAsync(w => w.OwnerId == scope.OwnerId && w.Id == scope.WorkspaceId && w.IsInitial, ct);
-        var initial = isInitial ? WorkspaceDefaults.Create(mode.PublicDemo) : new WorkspaceDocument([], [], [], [], null);
+        var initial = new WorkspaceDocument([], [], [], [], null);
         row = new SavedWorkspace
         {
             OwnerId = scope.OwnerId, WorkspaceId = scope.WorkspaceId,
@@ -39,8 +37,7 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
 
     public async Task<WorkspaceSnapshot> SaveAsync(WorkspaceScope scope, WorkspaceSnapshot input, CancellationToken ct)
     {
-        WorkspaceValidation.ValidateAndSerialize(input.Workspace);
-        var workspace = PrepareWorkspace(input.Workspace);
+        var workspace = WorkspaceValidation.NormalizeEnvironmentVariables(input.Workspace);
         var json = WorkspaceValidation.ValidateAndSerialize(workspace);
         var row = await db.SavedWorkspaces.SingleOrDefaultAsync(w => w.OwnerId == scope.OwnerId && w.WorkspaceId == scope.WorkspaceId, ct);
         if (row is null || row.Revision != input.Revision) throw new WorkspaceConflictException();
@@ -58,12 +55,6 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
         var json = protector.Unprotect(row.ProtectedDocument);
         var workspace = JsonSerializer.Deserialize<WorkspaceDocument>(json, WorkspaceValidation.JsonOptions)
             ?? throw new InvalidOperationException("Saved workspace cannot be decoded.");
-        return new WorkspaceSnapshot(row.Revision, PrepareWorkspace(workspace));
-    }
-
-    private WorkspaceDocument PrepareWorkspace(WorkspaceDocument workspace)
-    {
-        var normalized = WorkspaceValidation.NormalizeEnvironmentVariables(workspace);
-        return mode.PublicDemo ? WorkspaceDefaults.UpgradePublicDemo(normalized) : WorkspaceDefaults.RemovePrivatePlaceholderOrigins(normalized);
+        return new WorkspaceSnapshot(row.Revision, WorkspaceValidation.NormalizeEnvironmentVariables(workspace));
     }
 }
