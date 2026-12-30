@@ -2,11 +2,13 @@ using Microsoft.EntityFrameworkCore;
 using Endpoint.Api.Auth;
 using Endpoint.Api.Organization;
 using Endpoint.Api.Mcp;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 
 namespace Endpoint.Api.Data;
 
-public sealed class EndpointDbContext(DbContextOptions<EndpointDbContext> options) : DbContext(options)
+public sealed class EndpointDbContext(DbContextOptions<EndpointDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<WorkspacePreference> WorkspacePreferences => Set<WorkspacePreference>();
     public DbSet<OwnerAccount> OwnerAccounts => Set<OwnerAccount>();
     public DbSet<SavedWorkspace> SavedWorkspaces => Set<SavedWorkspace>();
@@ -16,10 +18,10 @@ public sealed class EndpointDbContext(DbContextOptions<EndpointDbContext> option
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<WorkspacePreference>().Property(x => x.Id).ValueGeneratedNever();
-        modelBuilder.Entity<OwnerAccount>().Property(x => x.Id).ValueGeneratedNever();
+        modelBuilder.Entity<OwnerAccount>().Property(x => x.Id).UseIdentityByDefaultColumn();
         modelBuilder.Entity<OwnerAccount>().Property(x => x.Username).HasMaxLength(64);
         modelBuilder.Entity<OwnerAccount>().Property(x => x.NormalizedUsername).HasMaxLength(64);
-        modelBuilder.Entity<OwnerAccount>().ToTable(t => t.HasCheckConstraint("CK_OwnerAccounts_SingleOwner", "\"Id\" = 1"));
+        modelBuilder.Entity<OwnerAccount>().HasIndex(x => x.NormalizedUsername).IsUnique();
         modelBuilder.Entity<SavedWorkspace>(workspace =>
         {
             workspace.HasKey(w => w.OwnerId);

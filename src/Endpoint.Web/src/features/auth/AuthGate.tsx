@@ -14,6 +14,7 @@ export function AuthGate() {
   const [session, setSession] = useState<AuthStatus | null>(null)
   const verified=useRef<AuthStatus|null>(null)
   const [preview, setPreview] = useState(false)
+  const [registering, setRegistering] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [username, setUsername] = useState('')
@@ -61,29 +62,32 @@ export function AuthGate() {
     if (!session?.authenticated && !preview) document.documentElement.dataset.theme = 'dark'
   }, [session?.authenticated, preview])
 
-  const setup = connection === 'ready' && session?.initialized === false
+  const setup = connection === 'ready' && session?.initialized === false && !session?.registrationEnabled
+  const signup = Boolean(session?.registrationEnabled && (registering || !session.initialized))
+  const creating = setup || signup
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (connection !== 'ready' || pending) return
     setError('')
     const name = username.trim()
-    if (setup && (name.length < 3 || name.length > 64)) {
+    if (creating && (name.length < 3 || name.length > 64)) {
       setError('Choose a username between 3 and 64 characters.'); return
     }
-    if (setup && password.length < 12) {
+    if (creating && password.length < 12) {
       setError('Use a password with at least 12 characters.'); return
     }
-    if (setup && password !== confirmation) {
+    if (creating && password !== confirmation) {
       setError('Passwords do not match.'); return
     }
     setPending(true)
     try {
-      await authMutation(setup ? 'setup' : 'login', { username: name, password })
+      await authMutation(setup ? 'setup' : signup ? 'signup' : 'login', { username: name, password })
       const status = await getAuthStatus()
       if (!status.authenticated) throw new Error('A session could not be verified. Please try signing in.')
       verified.current=status
       setSession(status)
+      setRegistering(false)
       setPassword('')
       setConfirmation('')
       setShowPassword(false)
@@ -104,6 +108,7 @@ export function AuthGate() {
       if (status.authenticated) throw new Error('Sign-out could not be verified. Please try again.')
       verified.current=status
       setSession(status)
+      setRegistering(false)
       setPassword('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to sign out.')
@@ -120,7 +125,7 @@ export function AuthGate() {
   }
 
   if (connection === 'ready' && session?.authenticated) {
-    return <App accountName={session.username} onExit={logout} exitPending={pending} exitError={error} />
+    return <App key={session.username} publicDemo={session.publicDemo} accountName={session.username} onExit={logout} exitPending={pending} exitError={error} />
   }
   if (connection === 'offline' && preview) {
     return <App demoMode onExit={() => setPreview(false)} />
@@ -135,7 +140,7 @@ export function AuthGate() {
         <p>A self-hosted workspace for REST APIs and Model Context Protocol servers. Your tools, your server, your data.</p>
         <div className="auth-feature"><div><Globe2 size={20} /></div><span><b>REST workspace</b><small>Draft requests and explore responses.</small></span></div>
         <div className="auth-feature"><div><Braces size={20} /></div><span><b>MCP workspace</b><small>Explore the foundation for model-connected tools.</small></span></div>
-        <div className="auth-feature"><div><ShieldCheck size={20} /></div><span><b>Local by design</b><small>One owner account per installation.</small></span></div>
+        <div className="auth-feature"><div><ShieldCheck size={20} /></div><span><b>Local by design</b><small>Private workspaces with optional registration.</small></span></div>
       </div>
       <div className="auth-story-foot"><Server size={15} /> SELF-HOSTED <span /> MILESTONE 5</div>
     </section>
@@ -152,18 +157,20 @@ export function AuthGate() {
           <button className="auth-secondary" onClick={() => setPreview(true)}>Explore UI preview <ArrowRight size={16}/></button>
           <p className="auth-fineprint">Preview uses example data only. No sign-in, secrets, persistence, or API execution.</p>
         </> : <>
-          <h2>{setup ? 'Create your owner account' : 'Welcome back'}</h2>
-          <p className="auth-description">{setup ? 'Set up the single local owner for this Endpoint installation.' : 'Sign in to access your local developer workspace.'}</p>
+          <h2>{setup ? 'Create your owner account' : signup ? 'Create your account' : 'Welcome back'}</h2>
+          <p className="auth-description">{setup ? 'Set up the first owner for this Endpoint installation.' : signup ? 'Create your own private workspace.' : 'Sign in to access your developer workspace.'}</p>
           <form className="auth-form" onSubmit={submit}>
             <label htmlFor="account-username">Username</label>
             <input id="account-username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required maxLength={64} placeholder="Your username" disabled={pending} />
             <label htmlFor="account-password">Password</label>
-            <div className="password-field"><input id="account-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete={setup ? 'new-password' : 'current-password'} required maxLength={128} placeholder={setup ? 'At least 12 characters' : 'Your password'} disabled={pending}/><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div>
-            {setup && <><label htmlFor="confirm-password">Confirm password</label><input id="confirm-password" type="password" value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password" required maxLength={128} placeholder="Repeat your password" disabled={pending}/></>}
+            <div className="password-field"><input id="account-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete={creating ? 'new-password' : 'current-password'} required maxLength={128} placeholder={creating ? 'At least 12 characters' : 'Your password'} disabled={pending}/><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div>
+            {creating && <><label htmlFor="confirm-password">Confirm password</label><input id="confirm-password" type="password" value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password" required maxLength={128} placeholder="Repeat your password" disabled={pending}/></>}
             {error && <div role="alert" className="auth-error">{error}</div>}
-            <button className="auth-primary" type="submit" disabled={pending}>{pending ? 'Please wait…' : setup ? 'Create owner account' : 'Sign in'}{pending ? <span className="auth-spinner" /> : <ArrowRight size={18}/>}</button>
+            <button className="auth-primary" type="submit" disabled={pending}>{pending ? 'Please wait…' : setup ? 'Create owner account' : signup ? 'Sign up' : 'Sign in'}{pending ? <span className="auth-spinner" /> : <ArrowRight size={18}/>}</button>
           </form>
-          <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password or public registration.' : 'Authentication is managed by your local server.'}</p>
+          {session?.registrationEnabled && session.initialized && <button className="auth-secondary" type="button" onClick={() => { setRegistering(value => !value); setError(''); setPassword(''); setConfirmation('') }}>{signup ? 'Already have an account? Sign in' : 'New to Endpoint? Sign up'}</button>}
+          {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST and MCP responses are simulated; do not enter confidential data.</p>}
+          <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password. Additional registration is disabled.' : 'Authentication is managed by the server.'}</p>
         </>}
       </div>
       <div className="auth-footer"><span className="status-dot violet"/> Endpoint v{version} <span>Self-hosted • Private by design</span></div>

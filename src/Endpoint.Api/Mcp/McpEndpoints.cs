@@ -1,16 +1,18 @@
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Endpoint.Api.Organization;
+using Endpoint.Api.Demo;
 
 namespace Endpoint.Api.Mcp;
 
 public static class McpEndpoints
 {
-    public static IServiceCollection AddMcpWorkspace(this IServiceCollection services)
+    public static IServiceCollection AddMcpWorkspace(this IServiceCollection services, bool publicDemo = false)
     {
         services.AddScoped<McpServerStore>();
         services.AddSingleton<IMcpProtocolLogStore, McpProtocolLogStore>();
-        services.AddSingleton<IMcpTransport, McpTransportService>();
+        if (publicDemo) services.AddSingleton<IMcpTransport, DemoMcpTransport>();
+        else services.AddSingleton<IMcpTransport, McpTransportService>();
         services.AddSingleton<McpConnectionRegistry>();
         services.AddHostedService(sp => sp.GetRequiredService<McpConnectionRegistry>());
         return services;

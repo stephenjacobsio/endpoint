@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Endpoint.Api.Data;
+using Endpoint.Api.Demo;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -8,7 +9,7 @@ namespace Endpoint.Api.Organization;
 
 // A single versioned aggregate keeps moves, deletes and related changes atomic.
 // All request/environment fields, including credentials, are encrypted at rest.
-public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider protection)
+public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider protection, DeploymentMode mode)
 {
     private readonly IDataProtector protector = protection.CreateProtector("Endpoint.WorkspaceDocument.v1");
 
@@ -16,7 +17,7 @@ public sealed class WorkspaceStore(EndpointDbContext db, IDataProtectionProvider
     {
         var row = await db.SavedWorkspaces.AsNoTracking().SingleOrDefaultAsync(w => w.OwnerId == ownerId, ct);
         if (row is not null) return Decode(row);
-        var initial = WorkspaceDefaults.Create();
+        var initial = WorkspaceDefaults.Create(mode.PublicDemo);
         row = new SavedWorkspace
         {
             OwnerId = ownerId,
