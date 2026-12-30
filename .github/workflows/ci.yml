@@ -69,9 +69,9 @@ jobs:
           wait "$api_pid" || true
           start_api
           curl --retry 30 --retry-delay 1 --retry-connrefused --fail "$base/health"
+          node tests/accounts-smoke.mjs
           node tests/organization-smoke.mjs read
           node tests/mcp-smoke.mjs read
-          node tests/accounts-smoke.mjs
           kill "$api_pid"
           wait "$api_pid" || true
           # Fresh isolated database, not the private self-host database above.
