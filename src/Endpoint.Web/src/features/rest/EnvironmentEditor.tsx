@@ -1,8 +1,8 @@
 import { Plus, X } from 'lucide-react'
 import type { EnvironmentVariable } from './templates'
-export function EnvironmentEditor({name, baseUrl, rows, onBaseUrl, onRows, diagnostic}:{
-  name:string; baseUrl:string; rows:EnvironmentVariable[]
-  onBaseUrl:(value:string)=>void
+import { MAX_ENVIRONMENT_VARIABLES } from './templates'
+export function EnvironmentEditor({name, rows, onRows, diagnostic}:{
+  name:string; rows:EnvironmentVariable[]
   onRows:(value:EnvironmentVariable[])=>void
   diagnostic?:string
 }) {
@@ -10,9 +10,7 @@ export function EnvironmentEditor({name, baseUrl, rows, onBaseUrl, onRows, diagn
     onRows(rows.map((row,i)=>i===index?{...row,[field]:value}:row))
   }
   return <div className="environment-edit">
-    <label htmlFor="environment-base-url">Base URL for {name}</label>
-    <input id="environment-base-url" value={baseUrl} maxLength={4096} onChange={e=>onBaseUrl(e.target.value)} />
-    <div className="environment-variables-title"><b>Variables</b><button className="small-button" disabled={rows.length>=64} onClick={()=>onRows([...rows,{name:'',value:''}])}><Plus size={12}/> Add</button></div>
+    <div className="environment-variables-title"><b>Variables for {name}</b><button className="small-button" disabled={rows.length>=MAX_ENVIRONMENT_VARIABLES} onClick={()=>onRows([...rows,{name:'',value:''}])}><Plus size={12}/> Add</button></div>
     {rows.map((row,i)=><div key={i} className="environment-variable-row">
       <input aria-label={'Variable '+(i+1)+' name'} placeholder="key" maxLength={128} value={row.name} onChange={e=>updateRow(i,'name',e.target.value)}/>
       <input aria-label={'Variable '+(i+1)+' value'} placeholder="value" maxLength={32768} value={row.value} onChange={e=>updateRow(i,'value',e.target.value)}/>

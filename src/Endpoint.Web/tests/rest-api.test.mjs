@@ -8,10 +8,10 @@ const {resolveRequestUrl, executeRequest, startRun, getRun, cancelRun, requiresR
 const req={method:'GET',url:'https://example.test/api',headers:[],body:null,timeoutSeconds:15}
 const response={statusCode:200,statusText:'OK',elapsedMs:15.2,body:'{"ok":true}',headers:[{key:'Content-Type',value:'application/json'}],truncated:false}
 const run={id:'test-run',state:'running',total:3,completed:1,succeeded:1,failed:0,startedAt:'2026-12-27T00:00:00Z',results:[{iteration:1,statusCode:200,elapsedMs:15}],lastResponse:response}
-test('request URL resolves base URL, appends encoded enabled params and drops fragments',()=>{
-  const url=resolveRequestUrl('{{baseUrl}}/api?old=1#ignore','https://example.test',[{key:'name',value:'Cafe & tea',enabled:true},{key:'skip',value:'0',enabled:false},{key:'name',value:'Second',enabled:true}])
+test('request URL accepts a resolved absolute URL, appends encoded enabled params and drops fragments',()=>{
+  const url=resolveRequestUrl('https://example.test/api?old=1#ignore',[{key:'name',value:'Cafe & tea',enabled:true},{key:'skip',value:'0',enabled:false},{key:'name',value:'Second',enabled:true}])
   assert.equal(url,'https://example.test/api?old=1&name=Cafe+%26+tea&name=Second')
-  for(const invalid of ['','javascript:alert(1)','https://name:pass@example.test','https://example.test/{{missing}}'])assert.throws(()=>resolveRequestUrl(invalid,'',[]))
+  for(const invalid of ['','javascript:alert(1)','https://name:pass@example.test','https://example.test/{{missing}}'])assert.throws(()=>resolveRequestUrl(invalid,[]))
 })
 test('REST execution posts only to same-origin backend with cookies and CSRF header',async t=>{
   t.mock.method(globalThis,'fetch',async (url,options)=>{

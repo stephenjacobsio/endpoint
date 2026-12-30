@@ -40,6 +40,7 @@ jobs:
       - run: dotnet build Endpoint.slnx --no-restore -c Release -p:Version="$APP_VERSION"
         env:
           APP_VERSION: ${{ inputs.version || '0.0.0-dev' }}
+      - run: dotnet run --project tests/Endpoint.DemoChecks -c Release
       - name: Database and API smoke test
         run: |
           start_api() {

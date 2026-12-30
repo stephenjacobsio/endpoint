@@ -5,13 +5,15 @@ namespace Endpoint.Api.Organization;
 public static class WorkspaceValidation
 {
     public const int MaxDocumentBytes = 512 * 1024;
+    // Legacy workspaces could hold 64 variables plus the separate BaseUrl field.
+    public const int MaxEnvironmentVariables = 65;
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HashSet<string> Methods = new(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"], StringComparer.Ordinal);
     private static readonly HashSet<string> Languages = new(["json", "plaintext", "xml", "html"], StringComparer.Ordinal);
 
     public static string ValidateAndSerialize(WorkspaceDocument? workspace)
     {
-        if (workspace is null) throw Invalid("Workspace is required.");
+        workspace = NormalizeEnvironmentVariables(workspace);
         ValidateCollections(workspace.Collections);
         ValidateFolders(workspace.Folders, workspace.Collections);
         ValidateRequests(workspace.Requests, workspace.Collections, workspace.Folders);
@@ -20,6 +22,25 @@ public static class WorkspaceValidation
         if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxDocumentBytes)
             throw Invalid("Workspace exceeds the 512 KiB size limit.");
         return json;
+    }
+
+    // BaseUrl is accepted only as a legacy input. Once normalized, removing the
+    // ordinary baseUrl variable will not resurrect a hidden fallback.
+    public static WorkspaceDocument NormalizeEnvironmentVariables(WorkspaceDocument? workspace)
+    {
+        if (workspace is null) throw Invalid("Workspace is required.");
+        if (workspace.Environments is null) return workspace;
+        return workspace with { Environments = workspace.Environments.Select(NormalizeEnvironment).ToArray() };
+    }
+
+    private static WorkspaceEnvironment NormalizeEnvironment(WorkspaceEnvironment environment)
+    {
+        if (environment is null || environment.Variables is null) return environment!;
+        if (environment.BaseUrl is null) return environment;
+        var variables = environment.Variables;
+        if (!variables.Any(variable => variable?.Name?.Trim() == "baseUrl"))
+            variables = [.. variables, new WorkspaceVariable("baseUrl", environment.BaseUrl.Trim())];
+        return environment with { BaseUrl = null, Variables = variables };
     }
 
     private static void ValidateCollections(WorkspaceCollection[]? collections)
@@ -97,9 +118,8 @@ public static class WorkspaceValidation
             ValidateId(environment.Id, ids);
             ValidateName(environment.Name);
             if (!names.Add(environment.Name.Trim())) throw Invalid("Environment names must be unique.");
-            ValidateText(environment.BaseUrl, 4096, "Environment base URL");
-            ValidateItems(environment.Variables, 64, "environment variables");
-            var variableNames = new HashSet<string>(StringComparer.Ordinal) { "baseUrl" };
+            ValidateItems(environment.Variables, MaxEnvironmentVariables, "environment variables");
+            var variableNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var variable in environment.Variables)
             {
                 ValidateText(variable.Name, 128, "Variable name");
@@ -107,7 +127,7 @@ public static class WorkspaceValidation
                 var name = variable.Name.Trim();
                 if (name.Length == 0) continue;
                 if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[A-Za-z_][A-Za-z0-9_.-]*$") ||
-                    !variableNames.Add(name)) throw Invalid("Environment variable names are invalid, duplicated or reserved.");
+                    !variableNames.Add(name)) throw Invalid("Environment variable names are invalid or duplicated.");
             }
         }
         if (selectedEnvironmentId is not null && !ids.Contains(selectedEnvironmentId))

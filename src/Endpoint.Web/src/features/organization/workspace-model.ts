@@ -9,7 +9,7 @@ export interface WorkspaceRequest {
   id:string; collectionId:string; folderId?:string|null; name:string; method:Method; url:string; body?:string|null
   query:KeyValue[]; headers:KeyValue[]; timeoutSeconds:number; language:EditorLanguage
 }
-export interface WorkspaceEnvironment { id:string; name:string; baseUrl:string; variables:EnvironmentVariable[] }
+export interface WorkspaceEnvironment { id:string; name:string; baseUrl?:string|null; variables:EnvironmentVariable[] }
 export interface WorkspaceDocument {
   collections:Collection[]; folders:Folder[]; requests:WorkspaceRequest[]; environments:WorkspaceEnvironment[]
   selectedEnvironmentId?:string|null

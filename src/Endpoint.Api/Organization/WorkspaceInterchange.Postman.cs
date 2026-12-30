@@ -18,7 +18,7 @@ public sealed partial class WorkspaceInterchange
         ImportPostmanItems(Property(root, "item"), collection.Id, null, 0, result);
         var variables = ReadVariables(Property(root, "variable"), "key", result.Warnings);
         if (variables.Length > 0 || ArrayItems(Property(root, "variable")).Any())
-            result.Environments.Add(new WorkspaceEnvironment(Id(), SafeName(collection.Name + " variables"), "", variables));
+            result.Environments.Add(new WorkspaceEnvironment(Id(), SafeName(collection.Name + " variables"), null, variables));
         result.Warnings.Add("Postman authentication, scripts, tests, certificates and saved responses are not imported.");
     }
 
@@ -92,8 +92,6 @@ public sealed partial class WorkspaceInterchange
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var environment in workspace.Environments ?? [])
         {
-            if (seen.Add("baseUrl"))
-                variables.Add(new JsonObject { ["key"] = "baseUrl", ["value"] = "" });
             foreach (var variable in environment.Variables ?? [])
                 if (seen.Add(variable.Name))
                     variables.Add(new JsonObject { ["key"] = variable.Name, ["value"] = "" });

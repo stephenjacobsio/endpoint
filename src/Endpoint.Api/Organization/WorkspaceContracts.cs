@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Endpoint.Api.Organization;
 
 public sealed record WorkspaceCollection(string Id, string Name);
@@ -7,7 +9,8 @@ public sealed record WorkspaceVariable(string Name, string Value);
 public sealed record WorkspaceRequest(string Id, string CollectionId, string? FolderId, string Name,
     string Method, string Url, string? Body, WorkspaceKeyValue[] Query, WorkspaceKeyValue[] Headers,
     int TimeoutSeconds, string Language);
-public sealed record WorkspaceEnvironment(string Id, string Name, string BaseUrl, WorkspaceVariable[] Variables);
+public sealed record WorkspaceEnvironment(string Id, string Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BaseUrl, WorkspaceVariable[] Variables);
 public sealed record WorkspaceDocument(WorkspaceCollection[] Collections, WorkspaceFolder[] Folders,
     WorkspaceRequest[] Requests, WorkspaceEnvironment[] Environments, string? SelectedEnvironmentId);
 public sealed record WorkspaceSnapshot(long Revision, WorkspaceDocument Workspace);

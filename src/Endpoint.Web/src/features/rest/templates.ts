@@ -3,11 +3,15 @@ export interface EnvironmentVariable { name: string; value: string }
 const variableToken = /\{\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}/g
 const maxExpansionBytes = 256 * 1024
 const byteLength = (value: string) => new TextEncoder().encode(value).length
-export function buildEnvironment(baseUrl: string, rows: EnvironmentVariable[] = []): Record<string, string> {
-  if (rows.length > 64) throw new Error('An environment can contain at most 64 variables.')
-  if (baseUrl.length > 4096) throw new Error('Base URL is too long.')
+export const MAX_ENVIRONMENT_VARIABLES = 65
+// Only for environments loaded from an older backend; explicit variables win.
+export function environmentRows(legacyBaseUrl?: string | null, rows: EnvironmentVariable[] = []): EnvironmentVariable[] {
+  if (legacyBaseUrl == null || rows.some(row => row.name.trim() === 'baseUrl')) return rows
+  return [...rows, {name:'baseUrl', value:legacyBaseUrl.trim()}]
+}
+export function buildEnvironment(rows: EnvironmentVariable[] = []): Record<string, string> {
+  if (rows.length > MAX_ENVIRONMENT_VARIABLES) throw new Error('An environment can contain at most 65 variables.')
   const variables = Object.create(null) as Record<string, string>
-  variables.baseUrl = baseUrl.trim()
   for (const row of rows) {
     const name = row.name.trim()
     if (!name) continue

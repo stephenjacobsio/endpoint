@@ -70,7 +70,7 @@ Open http://localhost:8080, just as for the image-only install. See **Develop** 
 
 ## REST requests and runner
 
-Select a method and URL, configure parameters, headers and body, then click **Send** (Ctrl/Cmd + Enter). Edit the request name and switch tabs without losing the current draft. Use environment variables to substitute request values; unresolved variables are flagged before execution. Monaco provides local syntax highlighting, formatting, find and JSON diagnostics without requiring a CDN; diagnostics are advisory so intentionally invalid API input can still be tested. Inspect the actual response in Pretty, Raw, Preview or Headers mode. Preview never executes response HTML or scripts. Click **Runner** (Ctrl/Cmd + Shift + Enter) to repeat an authorized request 1–50 times with a 1–60 second interval between completions. The runner is sequential, displays real results and min/mean/p95/max latency, and can be stopped. It has a 10-minute hard limit and stops on network errors or HTTP 429. Repeated write methods require explicit confirmation.
+Select a method and URL, configure parameters, headers and body, then click **Send** (Ctrl/Cmd + Enter). Edit the request name and switch tabs without losing the current draft. Use environment variables to substitute request values; unresolved variables are flagged before execution. Set `baseUrl` just like any other variable in the Variables table, then reference `{{baseUrl}}` in a request. Legacy base URL fields are converted without overriding an explicit variable. Monaco provides local syntax highlighting, formatting, find and JSON diagnostics without requiring a CDN; diagnostics are advisory so intentionally invalid API input can still be tested. Inspect the actual response in Pretty, Raw, Preview or Headers mode. Preview never executes response HTML or scripts. Click **Runner** (Ctrl/Cmd + Shift + Enter) to repeat an authorized request 1–50 times with a 1–60 second interval between completions. The runner is sequential, displays real results and min/mean/p95/max latency, and can be stopped. It has a 10-minute hard limit and stops on network errors or HTTP 429. Repeated write methods require explicit confirmation.
 
 Public destinations must resolve to permitted public addresses. To test a private or local service you own or are authorized to test, add exact host:port entries in `.env` and restart Compose, for example:
 
@@ -86,11 +86,11 @@ Create and rename collections, nested folders, request drafts and environments f
 
 The **History** view records completed Send and Runner attempts: timestamp, method, destination origin (scheme/host/port only), status and latency. Paths, query strings, bodies and header values are not stored. History keeps up to 100 recent entries from the last 30 days and can be cleared independently of the saved workspace.
 
-**Import/export** supports bounded Postman v2 collections and OpenAPI 3 JSON. Review parsed candidates and select what to add; importing never executes a request or automatically saves it. Select collections, requests or environments to export. Exports omit environment values, recognized credential-bearing fields and uncertain text bodies. Review every export before sharing because arbitrary request data may still contain sensitive information. Remote references, scripts, authentication settings and unsupported operations are not fetched or executed.
+**Import/export** supports bounded Postman v2 collections and OpenAPI 3 JSON. Review parsed candidates and select what to add; importing never executes a request or automatically saves it. Select collections, requests or environments to export. Exports omit environment values, recognized credential-bearing fields and uncertain text bodies. Postman imports retain safe literal base URLs, bounded numeric identifiers/pagination values and boolean flags; other variable values, including tokens and passwords, are omitted. Review every export before sharing because arbitrary request data may still contain sensitive information. Remote references, scripts, authentication settings and unsupported operations are not fetched or executed.
 
 ## MCP workspace
 
-Open **MCP** and create a named HTTP or HTTPS Streamable HTTP server configuration. Optional custom headers (such as Authorization) are saved with the configuration, then select **Save** and **Connect**. The sample Local MCP Demo address is only a draft; it requires a running local server and an explicit private-destination allowlist entry.
+Open **MCP** and create a named HTTP or HTTPS Streamable HTTP server configuration. Optional custom headers (such as Authorization) are saved with the configuration, then select **Save** and **Connect**. Server configurations start empty. For a real private server, configure its address and the exact private-destination allowlist entry.
 
 Inspect negotiated capabilities, discovered tools and their JSON input schemas, resources and prompts. Enter tool arguments and explicitly review and confirm each tool call. Resource reads and prompt retrieval are separate explicit actions; Endpoint never follows resource URIs as HTTP links, executes returned content, or submits prompts to an AI model. Responses are displayed as untrusted JSON/text. Protocol history stores operation labels, status and timings only.
 
@@ -151,7 +151,7 @@ Endpoint follows GitHub Flow: short-lived `feature/*`, `fix/*` and `chore/*` bra
 
 ## Public portfolio demo
 
-For a free Render service backed by a separate PostgreSQL database, use the restricted [public demo deployment guide](docs/render-demo.md). It offers login/signup and persisted isolated workspaces with simulated REST and MCP operations only. No arbitrary outbound traffic is sent.
+For a free Render service backed by a separate PostgreSQL database, use the restricted [public demo deployment guide](docs/render-demo.md). It offers login/signup and persisted isolated workspaces with real JSONPlaceholder REST requests; MCP configurations can be edited, but live MCP connections are disabled on the public site. JSONPlaceholder simulates writes upstream without persisting them. Arbitrary outbound destinations are blocked.
 
 ## Security and status
 

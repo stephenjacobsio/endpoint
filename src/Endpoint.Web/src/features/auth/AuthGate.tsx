@@ -155,7 +155,7 @@ export function AuthGate() {
           <div className="auth-alert" role="status"><Server size={19}/><span><b>No active connection</b><small>Start the local backend and PostgreSQL to manage your owner account. This preview never creates a session.</small></span></div>
           <button className="auth-primary" onClick={retry}>Retry connection <ArrowRight size={18}/></button>
           <button className="auth-secondary" onClick={() => setPreview(true)}>Explore UI preview <ArrowRight size={16}/></button>
-          <p className="auth-fineprint">Preview uses example data only. No sign-in, secrets, persistence, or API execution.</p>
+          <p className="auth-fineprint">Preview is an empty workspace with execution disabled. No sign-in, secrets, persistence, or API execution.</p>
         </> : <>
           <h2>{setup ? 'Create your owner account' : signup ? 'Create your account' : 'Welcome back'}</h2>
           <p className="auth-description">{setup ? 'Set up the first owner for this Endpoint installation.' : signup ? 'Create your own private workspace.' : 'Sign in to access your developer workspace.'}</p>
@@ -169,7 +169,7 @@ export function AuthGate() {
             <button className="auth-primary" type="submit" disabled={pending}>{pending ? 'Please wait…' : setup ? 'Create owner account' : signup ? 'Sign up' : 'Sign in'}{pending ? <span className="auth-spinner" /> : <ArrowRight size={18}/>}</button>
           </form>
           {session?.registrationEnabled && session.initialized && <button className="auth-secondary" type="button" onClick={() => { setRegistering(value => !value); setError(''); setPassword(''); setConfirmation('') }}>{signup ? 'Already have an account? Sign in' : 'New to Endpoint? Sign up'}</button>}
-          {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST and MCP responses are simulated; do not enter confidential data.</p>}
+          {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST requests go to JSONPlaceholder (mutations are not stored upstream); MCP connections are disabled on the public site. Do not enter confidential data.</p>}
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password. Additional registration is disabled.' : 'Authentication is managed by the server.'}</p>
         </>}
       </div>

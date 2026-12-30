@@ -40,7 +40,10 @@ function hasDurableDraft(snapshot) {
   assert.equal(request.folderId, null)
   assert.equal(request.headers.find(h => h.key === 'Authorization').value, 'Bearer ' + marker)
   assert.match(request.body, new RegExp(marker))
-  assert.equal(workspace.environments.find(e => e.id === 'test-env').variables[0].value, marker)
+  const environment=workspace.environments.find(e => e.id === 'test-env')
+  assert.equal(environment.variables[0].value, marker)
+  assert.equal(environment.baseUrl,undefined)
+  assert.equal(environment.variables.find(variable=>variable.name==='baseUrl').value,'http://localhost:5000')
   assert.equal(workspace.selectedEnvironmentId, 'test-env')
   assert(!workspace.collections.some(c => c.id === 'test-collection'))
   assert(!workspace.folders.some(f => f.collectionId === 'test-collection'))
@@ -59,12 +62,15 @@ async function writeWorkspace() {
     headers: [{ key: 'Authorization', value: 'Bearer ' + marker, enabled: true }], timeoutSeconds: 15, language: 'json' })
   w.environments.push({ id: 'test-env', name: 'Test environment', baseUrl: 'http://localhost:5000',
     variables: [{ name: 'secretToken', value: marker }] })
+  w.environments.push({id:'explicit-env',name:'Explicit legacy override',baseUrl:'https://old.invalid',variables:[{name:'baseUrl',value:'https://chosen.invalid'}]})
   w.selectedEnvironmentId = 'test-env'
   assert.equal((await raw('/workspace', 'PUT', updated, false)).status, 403)
   assert.equal((await raw('/workspace', 'PUT', updated, true, 'https://example.org')).status, 403)
   const saved = await call('/workspace', 'PUT', updated)
   assert.equal(saved.revision, initial.revision + 1)
   assert.equal(saved.workspace.requests.find(r => r.id === 'test-request').folderId, 'test-child')
+  assert.deepEqual(saved.workspace.environments.find(e=>e.id==='explicit-env').variables,[{name:'baseUrl',value:'https://chosen.invalid'}])
+  assert.equal(saved.workspace.environments.find(e=>e.id==='explicit-env').baseUrl,undefined)
 
   // Two tabs attempting to save the same revision: exactly one succeeds.
   const left = clone(saved), right = clone(saved)

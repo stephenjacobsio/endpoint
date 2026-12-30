@@ -34,7 +34,8 @@ await api('preferences',{cookie:second.session,method:'PUT',body:{theme:'dark'}}
 assert.equal((await api('preferences',{cookie:owner.session})).data.theme,'light')
 const firstMcp=(await api('mcp/servers',{cookie:owner.session})).data
 const secondMcp=(await api('mcp/servers',{cookie:second.session})).data
-secondMcp.servers[0].name='Second account MCP'
+assert.deepEqual(secondMcp.servers,[])
+secondMcp.servers.push({id:'second-mcp',name:'Second account MCP',url:'http://localhost:5001/mcp',headers:[]})
 await api('mcp/servers',{cookie:second.session,method:'PUT',body:secondMcp})
 assert.deepEqual((await api('mcp/servers',{cookie:owner.session})).data,firstMcp)
 assert.equal((await api('history',{cookie:second.session})).data.entries.length,0)

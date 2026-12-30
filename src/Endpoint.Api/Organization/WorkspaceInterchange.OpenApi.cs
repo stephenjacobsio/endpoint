@@ -43,9 +43,9 @@ public sealed partial class WorkspaceInterchange
         var safeBase = SanitizeUrl(baseUrl ?? "", result.Warnings, out _);
         foreach (Match variable in TemplateVariable.Matches(safeBase))
             if (variable.Groups[1].Value != "baseUrl") variables.Add(variable.Groups[1].Value);
-        if (variables.Count > MaxVariables) throw new WorkspaceValidationException("OpenAPI path variables exceed the supported limit.");
-        result.Environments.Add(new WorkspaceEnvironment(Id(), SafeName(collection.Name + " environment"), safeBase,
-            variables.Select(v => new WorkspaceVariable(v, "")).ToArray()));
+        if (variables.Count + 1 > MaxVariables) throw new WorkspaceValidationException("OpenAPI path variables exceed the supported limit.");
+        result.Environments.Add(new WorkspaceEnvironment(Id(), SafeName(collection.Name + " environment"), null,
+            [new WorkspaceVariable("baseUrl", safeBase), .. variables.Select(v => new WorkspaceVariable(v, ""))]));
         result.Warnings.Add("OpenAPI security schemes, remote references, callbacks and webhooks are never fetched or executed.");
         result.Warnings.Add("Review server addresses and fill path variables before using imported requests.");
     }

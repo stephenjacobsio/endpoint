@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Endpoint.Api.Demo;
 
 namespace Endpoint.Api.Rest;
 
@@ -13,7 +14,9 @@ public interface IOutboundPolicy
 
 public sealed class OutboundPolicy(IConfiguration configuration) : IOutboundPolicy
 {
-    private readonly HashSet<string> allowedPrivate = (configuration["Endpoint:AllowedPrivateDestinations"] ?? "")
+    private readonly bool publicDemo = configuration.GetValue<bool>("Endpoint:PublicDemo");
+    private readonly HashSet<string> allowedPrivate = (configuration.GetValue<bool>("Endpoint:PublicDemo")
+            ? "" : configuration["Endpoint:AllowedPrivateDestinations"] ?? "")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(value => value.ToLowerInvariant()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -27,6 +30,9 @@ public sealed class OutboundPolicy(IConfiguration configuration) : IOutboundPoli
             throw new RestValidationException("Enter an absolute HTTP or HTTPS URL without credentials or a fragment.");
 
         var host = NormalizeHost(uri.IdnHost);
+        if (publicDemo && (uri.Scheme != "https" || uri.Port != 443 ||
+            !uri.IdnHost.Equals(DemoRestExecutor.Host, StringComparison.OrdinalIgnoreCase)))
+            throw new RestValidationException("Public demo allows only HTTPS JSONPlaceholder.");
         if (IsMetadataHostname(host))
             throw new RestValidationException("Metadata destinations are always blocked.");
         if (IPAddress.TryParse(host, out var ip))
@@ -38,6 +44,8 @@ public sealed class OutboundPolicy(IConfiguration configuration) : IOutboundPoli
     {
         var host = NormalizeHost(context.DnsEndPoint.Host);
         var port = context.DnsEndPoint.Port;
+        if (publicDemo && (host != DemoRestExecutor.Host || port != 443))
+            throw new DestinationRejectedException("Public demo allows only HTTPS JSONPlaceholder.");
         if (IsMetadataHostname(host))
             throw new DestinationRejectedException("Metadata destinations are always blocked.");
 

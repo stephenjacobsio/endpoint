@@ -322,8 +322,8 @@ try {
   assert.equal(savedDraft.revision,draft.revision+1)
 
   const configs = (await api(base,'mcp/servers',{authenticated:true})).data
-  assert.ok(configs.servers.length, 'First-run MCP server seed is missing.')
-  configs.servers[0].headers.push({key:'Authorization',value:serverCanary,enabled:false})
+  assert.deepEqual(configs.servers, [], 'Fresh MCP workspace should be empty.')
+  configs.servers.push({id:'compose-mcp',name:'Compose test server',url:'http://localhost:5001/mcp',headers:[{key:'Authorization',value:serverCanary,enabled:false}]})
   const savedConfigs = (await api(base,'mcp/servers',{method:'PUT',authenticated:true,body:configs})).data
   assert.equal(savedConfigs.revision,configs.revision+1)
   inspectEncryptedStorage()

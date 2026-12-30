@@ -13,7 +13,7 @@ public sealed partial class WorkspaceInterchange
     private const int MaxFolders = 100;
     private const int MaxDepth = 8;
     private const int MaxFields = 50;
-    private const int MaxVariables = 64;
+    private const int MaxVariables = WorkspaceValidation.MaxEnvironmentVariables;
     private const int MaxName = 128;
     private const int MaxDisplayName = 100;
     private const int MaxUrl = 4096;
@@ -42,7 +42,7 @@ public sealed partial class WorkspaceInterchange
             }
             if (result.Requests.Count == 0)
                 throw new WorkspaceValidationException("No supported HTTP requests were found in the document.");
-            var candidate = result.Build();
+            var candidate = WorkspaceValidation.NormalizeEnvironmentVariables(result.Build());
             WorkspaceValidation.ValidateAndSerialize(candidate);
             return new WorkspaceImportResult(candidate, result.Warnings.ToArray());
         }
@@ -62,6 +62,7 @@ public sealed partial class WorkspaceInterchange
 
     public WorkspaceExportResult Export(string format, WorkspaceDocument workspace)
     {
+        workspace = WorkspaceValidation.NormalizeEnvironmentVariables(workspace);
         WorkspaceValidation.ValidateAndSerialize(workspace);
         var warnings = new HashSet<string>(StringComparer.Ordinal);
         var output = format?.ToLowerInvariant() switch

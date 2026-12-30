@@ -2,15 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorkspaceDocument } from './workspace-model'
 import { emptyWorkspace } from './workspace-model'
 import { loadWorkspace, saveWorkspace, WorkspaceError } from './workspace-api'
-import { examples } from '../rest/sample'
 
-function demoDocument():WorkspaceDocument{
-  return {collections:[{id:'coffee',name:'Coffee API'}],folders:[],
-    requests:examples.map(r=>({...r,collectionId:'coffee',query:r.id==='shops'?[{key:'limit',value:'10',enabled:true},{key:'page',value:'1',enabled:true}]:[],headers:[{key:'Accept',value:'application/json',enabled:true}],timeoutSeconds:15,language:'json'})),
-    environments:[{id:'local',name:'Local',baseUrl:'http://localhost:5000',variables:[]},{id:'staging',name:'Staging',baseUrl:'https://staging.example.test',variables:[]},{id:'production',name:'Production',baseUrl:'https://api.example.test',variables:[]}],selectedEnvironmentId:'local'}
-}
 export function useWorkspace(demoMode:boolean){
-  const [document,setDocument]=useState<WorkspaceDocument>(()=>demoMode?demoDocument():emptyWorkspace())
+  const [document,setDocument]=useState<WorkspaceDocument>(emptyWorkspace)
   const [saved,setSaved]=useState<WorkspaceDocument|null>(null)
   const [revision,setRevision]=useState(0)
   const [loading,setLoading]=useState(!demoMode)
