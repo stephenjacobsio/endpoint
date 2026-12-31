@@ -141,8 +141,36 @@ async function verifyAfterRestart(){
   await call(operationPath(id,'tools/call'),'POST',{ name:'echo_message', arguments:{message:'test'}, confirmed:true },404)
   console.log('MCP configs and redacted log metadata survived restart/new login; live connections did not.')
 }
+async function verifyMicrosoftLearn() {
+  const serverId = 'live-microsoft-learn-test'
+  const existing = await call('/mcp/servers')
+  const desired = structuredClone(existing)
+  desired.servers.push({ id: serverId, name: 'Microsoft Learn live smoke', url: 'https://learn.microsoft.com/api/mcp', headers: [] })
+  await call('/mcp/servers', 'PUT', desired)
+  let id
+  try {
+    const connected = await call('/mcp/connect', 'POST', { serverId })
+    id = connected.connectionId
+    assert(id, 'Expected an actual Endpoint MCP connection')
+    assert(connected.tools.some(tool => tool.name === 'microsoft_docs_search'), 'Microsoft Learn search tool not discovered')
+    console.log('LIVE MCP connected:', connected.serverName, '; discovered:', connected.tools.map(tool => tool.name).join(', '))
+    const result = await call(operationPath(id, 'tools/call'), 'POST', {
+      name: 'microsoft_docs_search',
+      arguments: { query: 'C# Dictionary performance' },
+      confirmed: true
+    })
+    assert.equal(result.isError, false, 'Microsoft Learn reported a tool error')
+    assert(JSON.stringify(result.content).includes('learn.microsoft.com'), 'Expected a genuine Microsoft Learn result URL')
+    console.log('LIVE MCP PASS: Endpoint connected to Microsoft Learn, discovered tools and received documentation results from the real remote server.')
+  } finally {
+    if (id) await call('/mcp/connections/' + id, 'DELETE', {})
+    const current = await call('/mcp/servers')
+    current.servers = current.servers.filter(server => server.id !== serverId)
+    await call('/mcp/servers', 'PUT', current)
+  }
+}
 await call('/mcp/servers','GET',undefined,401)
 await call('/mcp/connect','POST',{serverId:'local-mcp-demo'},401)
 await login()
 if(process.argv[2]==='read')await verifyAfterRestart()
-else await verifyMcp()
+else { await verifyMcp(); await verifyMicrosoftLearn() }
