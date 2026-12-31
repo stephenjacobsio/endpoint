@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.DataProtection;
 using Endpoint.Api.Data;
 using Endpoint.Api.Demo;
-using Endpoint.Api.Mcp;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -41,11 +40,8 @@ public static class AuthEndpoints
             await CreateAccountAsync(request, db, hasher, context, mode, firstAccount: false, ct)).RequireRateLimiting("auth");
         auth.MapPost("/login", LoginAsync).RequireRateLimiting("auth");
         MfaEndpoints.Map(auth);
-        auth.MapPost("/logout", async (HttpContext context, McpConnectionRegistry registry) =>
+        auth.MapPost("/logout", async (HttpContext context) =>
         {
-            if (context.User.Identity?.IsAuthenticated == true &&
-                int.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var ownerId))
-                await registry.DisconnectOwnerAsync(ownerId);
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.Ok(new { loggedOut = true });
         });

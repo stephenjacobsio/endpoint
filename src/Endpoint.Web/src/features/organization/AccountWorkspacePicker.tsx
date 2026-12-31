@@ -104,7 +104,7 @@ export function AccountWorkspacePicker({selection, canLeave}:{selection:Workspac
       <section className="settings-modal" role="dialog" aria-modal="true" aria-label={action+' workspace'} onClick={event=>event.stopPropagation()}>
         <div className="modal-header"><h2>{action==='create'?'Create workspace':action==='rename'?'Rename workspace':'Delete workspace'}</h2>
           <button className="icon-button" aria-label="Close" disabled={busy} onClick={()=>setAction(undefined)}><X size={19}/></button></div>
-        {action==='delete'?<p>Permanently delete <strong>{selection.active.name}</strong> and all its requests, collections, environments, MCP servers and history? This cannot be undone.</p>
+        {action==='delete'?<p>Permanently delete <strong>{selection.active.name}</strong> and all its requests, collections, environments and history? This cannot be undone.</p>
           :<label className="workspace-name-field">Workspace name<input autoFocus value={name} maxLength={100} placeholder="e.g. Personal APIs" disabled={busy} onChange={e=>setName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&name.trim())void perform()}}/></label>}
         {error&&<p role="alert" className="workspace-picker-error">{error}</p>}
         <div className="workspace-picker-actions"><button className="small-button" disabled={busy} onClick={()=>setAction(undefined)}>Cancel</button>

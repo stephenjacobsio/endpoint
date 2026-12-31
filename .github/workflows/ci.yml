@@ -69,14 +69,12 @@ jobs:
           curl --fail -b /tmp/endpoint.cookies "$base/auth/status" | grep '"authenticated":true'
           node tests/rest-smoke.mjs
           node tests/organization-smoke.mjs
-          node tests/mcp-smoke.mjs
           kill "$api_pid"
           wait "$api_pid" || true
           start_api
           curl --retry 30 --retry-delay 1 --retry-connrefused --fail "$base/health"
           node tests/accounts-smoke.mjs
           node tests/organization-smoke.mjs read
-          node tests/mcp-smoke.mjs read
           kill "$api_pid"
           wait "$api_pid" || true
           start_api

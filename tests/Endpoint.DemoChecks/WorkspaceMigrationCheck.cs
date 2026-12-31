@@ -1,5 +1,4 @@
 using Endpoint.Api.Data;
-using Endpoint.Api.Mcp;
 using Endpoint.Api.Organization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -54,10 +53,10 @@ internal static class WorkspaceMigrationCheck
                 Check(restRow.ProtectedDocument == documents[owner].RestDocument && restRow.Revision == 7, "REST ciphertext and revision preserved");
                 Check(mcpRow.ProtectedDocument == documents[owner].McpDocument && mcpRow.Revision == 9, "MCP ciphertext and revision preserved");
                 var rest = await new WorkspaceStore(db, protection).GetAsync(scope, default);
-                var mcp = await new McpServerStore(db, protection).GetAsync(scope, default);
+                var legacyMcp = protection.CreateProtector("Endpoint.McpServers.v1").Unprotect(mcpRow.ProtectedDocument);
                 Check(rest.Workspace.Collections.Single().Name == $"Legacy {owner}", "REST document can still decrypt");
                 Check(rest.Workspace.Environments.Single().Variables.Any(v => v.Name == "token" && v.Value == $"secret-{owner}"), "Existing secret data preserved");
-                Check(mcp.Servers.Single().Name == $"MCP {owner}", "MCP document can still decrypt");
+                Check(legacyMcp.Contains($"MCP {owner}", StringComparison.Ordinal), "Legacy MCP ciphertext still decrypts for rollback");
                 Check(await db.RequestHistory.CountAsync(h => h.OwnerId == owner && h.WorkspaceId == workspace.Id) == 1, "REST history preserved");
                 Check(await db.McpProtocolLogs.CountAsync(h => h.OwnerId == owner && h.WorkspaceId == workspace.Id) == 1, "MCP logs preserved");
             }

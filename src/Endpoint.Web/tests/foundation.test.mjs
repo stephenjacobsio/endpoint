@@ -1,13 +1,13 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-test('REST and MCP execution require a real authenticated backend',async()=>{
+test('REST and GraphQL execution require a real authenticated backend',async()=>{
   const source=await readFile(new URL('../src/App.tsx',import.meta.url),'utf8')
   assert.match(source,/canExecute=!demoMode&&healthy/)
   assert.match(source,/disabled=\{\(!canExecute\|\|publicDemo&&draft.language==='graphql'\)&&!execution\?\.pending\}/)
-  const mcp=await readFile(new URL('../src/features/mcp/McpWorkspace.tsx',import.meta.url),'utf8')
-  assert.match(mcp,/canConnect=!demoMode&&!publicDemo&&networkReady&&store.loaded/)
-  assert.match(mcp,/disabled=\{!canConnect\}/)
+  assert.doesNotMatch(source,/McpWorkspace|MCP workspace|MCP SERVERS/)
+  assert.match(source,/REST \+ GraphQL/)
+  assert.match(source,/GraphQlEditor/)
   const viewer=await readFile(new URL('../src/features/rest/ResponseViewer.tsx',import.meta.url),'utf8')
   assert.doesNotMatch(viewer,/exampleResponse|Illustrative response|coffee-card/)
   assert.match(viewer,/No response yet/)
