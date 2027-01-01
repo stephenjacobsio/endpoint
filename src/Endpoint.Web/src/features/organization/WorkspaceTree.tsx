@@ -14,7 +14,7 @@ export function WorkspaceTree({document,activeId,onOpen,onNewCollection,onNewFol
   const [menu,setMenu]=useState<string|null>(null)
   const currentSearch=search.trim().toLowerCase()
   const index=useMemo(()=>workspaceIndex(document.folders,document.requests),[document.folders,document.requests])
-  const match=(request:WorkspaceRequest)=>[request.name,request.method,request.url].join(' ').toLowerCase().includes(currentSearch)
+  const match=(request:WorkspaceRequest)=>[request.name,request.method,request.language==='graphql'?'GraphQL':'REST',request.url].join(' ').toLowerCase().includes(currentSearch)
   const toggle=(id:string)=>setClosed(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next})
   function actions(item:ItemRef,name:string,target?:Target){
     const key=item.kind+':'+item.id
@@ -31,7 +31,7 @@ export function WorkspaceTree({document,activeId,onOpen,onNewCollection,onNewFol
   function renderRequest(request:WorkspaceRequest,level:number){
     if(currentSearch&&!match(request))return null
     return <div key={request.id} className={'tree-row tree-request '+(activeId===request.id?'active':'')} style={{paddingLeft:10+level*12}}>
-      <button className="tree-label" onClick={()=>onOpen(request.id)}><span className={'method method-'+request.method}>{request.method==='DELETE'?'DEL':request.method}</span><span>{request.name}</span></button>
+      <button className="tree-label" onClick={()=>onOpen(request.id)}><span className={'method method-'+(request.language==='graphql'?'GQL':request.method)}>{request.language==='graphql'?'GQL':request.method==='DELETE'?'DEL':request.method}</span><span>{request.name}</span></button>
       {actions({kind:'request',id:request.id},request.name)}
     </div>
   }
