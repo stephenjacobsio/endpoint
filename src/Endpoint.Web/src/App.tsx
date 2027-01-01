@@ -26,7 +26,10 @@ import { executeRequest, resolveRequestUrl } from './features/rest/rest-api'
 import type { KeyValue, RestRequest, RestResponse } from './features/rest/rest-api'
 import './features/rest/rest.css'
 import { GraphQlEditor } from './features/graphql/GraphQlEditor'
-import { graphQlPayload, graphQlRequest, readGraphQlDraft, writeGraphQlDraft } from './features/graphql/graphql-request'
+import { graphQlPayload, graphQlRequest, readGraphQlDraft } from './features/graphql/graphql-request'
+import { changeProtocol, newProtocolDraft, protocolOf } from './features/graphql/request-protocol'
+import type { RequestProtocol } from './features/graphql/request-protocol'
+import { RequestProtocolDialog } from './features/graphql/RequestProtocolDialog'
 import { useWorkspace } from './features/organization/useWorkspace'
 import { WorkspaceTree } from './features/organization/WorkspaceTree'
 import { OrganizationDialog } from './features/organization/OrganizationDialog'
@@ -66,7 +69,15 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   const [healthError,setHealthError]=useState(false)
   const [checking,setChecking]=useState(true)
   const [side,setSide]=useState('collections')
-  const [sidebar,setSidebar]=useState(true)
+  const [mobile,setMobile]=useState(()=>window.matchMedia('(max-width: 900px)').matches)
+  const [sidebar,setSidebar]=useState(()=>!window.matchMedia('(max-width: 900px)').matches)
+  const [protocolChooser,setProtocolChooser]=useState<{target?:Target}|null>(null)
+  useEffect(()=>{
+    const media=window.matchMedia('(max-width: 900px)')
+    const change=()=>{setMobile(media.matches);setSidebar(!media.matches)}
+    media.addEventListener('change',change)
+    return()=>media.removeEventListener('change',change)
+  },[])
   const [envOpen,setEnvOpen]=useState(false)
   const [settings,setSettings]=useState(false)
   const organization=useWorkspace(demoMode)
@@ -115,10 +126,11 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   const query=draft.query
   const headers=draft.headers
   const execution=executions[draft.id]
-  const view=tabViews[draft.id]??{requestSection:'Params',responseSection:'Pretty'}
+  const defaultView:TabView={requestSection:draft.language==='graphql'?'Body':'Params',responseSection:'Pretty'}
+  const view=tabViews[draft.id]??defaultView
   const requestSection=view.requestSection
   const responseSection=view.responseSection
-  const updateView=(change:Partial<TabView>)=>setTabViews(previous=>({...previous,[draft.id]:{...(previous[draft.id]??{requestSection:'Params',responseSection:'Pretty'}),...change}}))
+  const updateView=(change:Partial<TabView>)=>setTabViews(previous=>({...previous,[draft.id]:{...(previous[draft.id]??defaultView),...change}}))
   const setRequestSection=(section:RequestSection)=>updateView({requestSection:section})
   const setResponseSection=(section:string)=>updateView({responseSection:section})
   function updateDraft(change:Partial<WorkspaceRequest>){organization.setDocument(old=>({...old,requests:old.requests.map(r=>r.id===draft.id?{...r,...change}:r)}))}
@@ -190,16 +202,24 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   },[runner])
 
   const status=checking?'Checking…':healthy?'Connected':healthError?'Backend offline':'Database unavailable'
-  function openRequest(id:string){setActive(id);setTabs(old=>old.includes(id)?old:[...old,id]);setRenaming(null)}
+  function openRequest(id:string){setActive(id);setTabs(old=>old.includes(id)?old:[...old,id]);setRenaming(null);if(mobile)setSidebar(false)}
   function closeTab(id:string){const remain=tabs.filter(t=>t!==id);setTabs(remain);if(active===id){setRenaming(null);setActive(remain[remain.length-1]??'')}}
-  function newRequest(explicitTarget?:Target){
+  function newRequest(explicitTarget?:Target){setProtocolChooser({target:explicitTarget})}
+  function createRequest(protocol:RequestProtocol,explicitTarget?:Target){
     if(preferences.loading){setOrganizationError("Wait for your app preferences to load before creating a request.");return}
     const target=explicitTarget??(draft.collectionId?{collectionId:draft.collectionId,folderId:draft.folderId??null}:data.collections[0]?{collectionId:data.collections[0].id,folderId:null}:null)
-    if(!target){setOrganizationAction({type:'collection'});return}
+    if(!target){setOrganizationAction({type:'collection',requestProtocol:protocol});return}
     if(data.requests.length>=200){setOrganizationError('Workspace limit: 200 requests.');return}
     const id=crypto.randomUUID()
-    organization.setDocument(old=>({...old,requests:[...old.requests,{...emptyDraft,id,name:'Untitled request',timeoutSeconds:defaultTimeoutSeconds,...target}]}))
-    openRequest(id);setRenaming(id)
+    organization.setDocument(old=>({...old,requests:[...old.requests,{...emptyDraft,...newProtocolDraft(protocol),id,name:'Untitled request',timeoutSeconds:defaultTimeoutSeconds,...target}]}))
+    openRequest(id);if(!mobile)setRenaming(id)
+  }
+  function switchProtocol(protocol:RequestProtocol){
+    if(protocolOf(draft)===protocol)return
+    const change=changeProtocol(draft,protocol)
+    if(change.requiresConfirmation&&!window.confirm('Replace the existing REST body with an empty GraphQL operation?'))return
+    updateDraft(change.patch)
+    setRequestSection('Body')
   }
   function duplicateRequest(id:string){
     const source=requests.find(r=>r.id===id)
@@ -223,7 +243,13 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
       if(action.type==='collection'){
         if(data.collections.length>=20)throw new Error('Workspace limit: 20 collections.')
         if(data.collections.some(c=>c.name.trim().toLowerCase()===(value as string).toLowerCase()))throw new Error('Collection names must be unique.')
-        organization.setDocument(old=>({...old,collections:[...old.collections,{id:crypto.randomUUID(),name:value as string}]}))
+        const collectionId=crypto.randomUUID()
+        if(action.requestProtocol){
+          if(data.requests.length>=200)throw new Error('Workspace limit: 200 requests.')
+          const id=crypto.randomUUID()
+          organization.setDocument(old=>({...old,collections:[...old.collections,{id:collectionId,name:value as string}],requests:[...old.requests,{...emptyDraft,...newProtocolDraft(action.requestProtocol!),id,collectionId,folderId:null,timeoutSeconds:defaultTimeoutSeconds}]}))
+          openRequest(id);if(!mobile)setRenaming(id)
+        }else organization.setDocument(old=>({...old,collections:[...old.collections,{id:collectionId,name:value as string}]}))
       }else if(action.type==='folder'){
         if(data.folders.length>=100)throw new Error('Workspace limit: 100 folders.')
         if(action.target.folderId&&folderPath(data,action.target.folderId).split(' / ').length>=8)throw new Error('Folders can be at most eight levels deep.')
@@ -242,7 +268,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   function toggleTheme(){void preferences.save({...preferences.value,theme:theme==='dark'?'light':'dark'}).then(ok=>{if(!ok)setSettings(true)})}
   useEffect(()=>{
     function shortcuts(event:KeyboardEvent){
-      if(event.isComposing||event.repeat||runner||collectionRun||settings||renaming||organizationAction||exchange||document.querySelector('.docs-dialog[open], .account-workspace-picker [role=dialog]'))return
+      if(event.isComposing||event.repeat||runner||collectionRun||settings||renaming||organizationAction||protocolChooser||exchange||document.querySelector('.docs-dialog[open], .account-workspace-picker [role=dialog]'))return
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){
         event.preventDefault();event.stopPropagation()
         if(!demoMode&&healthy&&organization.dirty&&!organization.loading&&!organization.saving&&!organization.conflict)void organization.save()
@@ -276,7 +302,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
           <button className="small-button" title="Import or export workspace" disabled={demoMode||!organization.loaded||organization.loading} onClick={()=>setExchange(true)}>Import / export</button>
           <button className="small-button" title="Reload from server" disabled={demoMode||organization.loading||organization.saving} onClick={reloadWorkspace}>Reload</button>
         </div>
-        <div className="status-pulse" title={health?.checkedAt??'Live API health'}><span className={'status-dot '+(healthy?'green':checking?'amber':'muted')}></span><span>{status}</span></div>
+        <div className="top-actions"><div className="status-pulse" title={health?.checkedAt??'Live API health'}><span className={'status-dot '+(healthy?'green':checking?'amber':'muted')}></span><span>{status}</span></div>
         <div className="separator"/>
         <DocumentationButton publicDemo={publicDemo} />
         <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" disabled={preferences.loading||preferences.saving} onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
@@ -287,6 +313,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
           {onExit && <button className="icon-button exit-button" aria-label="Exit preview" title="Exit preview" disabled={exitPending} onClick={()=>void onExit()}><LogOut size={17}/></button>}
         </> : <AccountMenu accountName={accountName ?? 'Local owner'} pending={exitPending}
           onLogout={onExit ? ()=>{if(organization.dirty)setOrganizationAction({type:'signout'});else void onExit()} : undefined} />}
+        </div>
       </div>
     </header>
 
@@ -295,8 +322,8 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     {(organization.error||organizationError)&&<div className="workspace-state-banner" role="alert">{organization.error||organizationError}{organization.conflict&&<button className="small-button" onClick={reloadWorkspace}>Reload server version</button>}</div>}
     <div className="workbench">
       <nav className="rail" aria-label="Secondary navigation">
-        {[['collections',Layers3,'Collections'],['environments',ListTree,'Environments'],['history',History,'History']].map(([id,Icon,label])=>{const I=Icon as typeof Layers3;return <button key={id as string} className={side===id?'active':''} title={label as string} aria-label={label as string} onClick={()=>{setSide(id as string);setSidebar(true)}}><I size={21} strokeWidth={1.7}/></button>})}
-        <div className="rail-bottom"><button title="About Endpoint" aria-label="About Endpoint" onClick={()=>setSettings(true)}><CircleHelp size={20}/></button><button title={sidebar?'Collapse sidebar':'Expand sidebar'} aria-label={sidebar?'Collapse sidebar':'Expand sidebar'} onClick={()=>setSidebar(!sidebar)}>{sidebar?<PanelLeftClose size={20}/>:<PanelLeftOpen size={20}/>}</button></div>
+        {[['collections',Layers3,'Collections'],['environments',ListTree,'Environments'],['history',History,'History']].map(([id,Icon,label])=>{const I=Icon as typeof Layers3;return <button key={id as string} className={side===id&&sidebar?'active':''} title={label as string} aria-label={label as string} onClick={()=>{setSide(id as string);setSidebar(mobile&&side===id?!sidebar:true)}}><I size={21} strokeWidth={1.7}/></button>})}
+        <div className="rail-bottom"><button title="About Endpoint" aria-label="About Endpoint" onClick={()=>setSettings(true)}><CircleHelp size={20}/></button><button title={sidebar?'Collapse sidebar':'Expand sidebar'} aria-label={sidebar?'Collapse sidebar':'Expand sidebar'} aria-expanded={sidebar} onClick={()=>setSidebar(!sidebar)}>{sidebar?<PanelLeftClose size={20}/>:<PanelLeftOpen size={20}/>}</button></div>
       </nav>
       {sidebar&&<aside className="sidebar">
         <div className="sidebar-title"><span>{side==='collections'?'COLLECTIONS':side==='environments'?'ENVIRONMENTS':'HISTORY'}</span>{side==='collections'&&<button className="icon-button" title="New collection" aria-label="New collection" disabled={!organization.loaded||organization.loading} onClick={()=>setOrganizationAction({type:'collection'})}><Plus size={16}/></button>}</div>
@@ -313,13 +340,13 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
       <main className="main-area">
         <div className="breadcrumb"><span><Globe2 size={17}/></span><span>API workspace</span><ChevronRight size={13}/><b>{activeCollection?.name??'My Workspace'}</b><span className="breadcrumb-right"><div className="env-selector"><button className="environment-button" onClick={()=>setEnvOpen(!envOpen)} aria-expanded={envOpen}><span className="status-dot green"/>{envName}<ChevronDown size={14}/></button>{envOpen&&<div className="dropdown" role="menu">{<button role="menuitem" onClick={()=>{setEnv("");setEnvOpen(false)}}>No environment{!env&&<Check size={14}/>}</button>}{data.environments.map(e=><button key={e.id} role="menuitem" onClick={()=>{setEnv(e.id);setEnvOpen(false)}}>{e.name}{e.id===env&&<Check size={14}/>}</button>)}</div>}</div></span></div>
         <>
-          <div className="request-tabs">{tabs.map(id=>{const r=requests.find(item=>item.id===id);if(!r)return null;return <div key={id} className={'request-tab '+(id===active?'active':'')}><button className="tab-title" title={r.name+" · double-click to rename"} onClick={()=>openRequest(id)} onDoubleClick={()=>{openRequest(id);setRenaming(id)}}><span className={'method method-'+r.method}>{methodText(r.method)}</span><span>{r.name}</span></button><button className="tab-close" aria-label={'Close '+r.name} onClick={()=>closeTab(id)}><X size={13}/></button></div>})}<button className="add-tab" aria-label="New request tab" title="New request tab" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={17}/></button></div>
-          {!draft.id||tabs.length===0||organization.loading?<div className="main-empty"><Globe2 size={36}/><h2>{organization.loading?"Loading workspace…":"No request open"}</h2><p>Open a request from your collection or create a draft.</p><button className="primary" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={15}/>New request</button></div>:<>
-            <div className="request-header"><div className="request-eyebrow"><RequestName key={draft.id} name={draft.name} editing={renaming===draft.id} onEdit={()=>setRenaming(draft.id)} onSave={name=>{updateDraft({name});setRenaming(null)}} onCancel={()=>setRenaming(null)}/><span className="draft-badge">{demoMode?"DEMO DRAFT":organization.dirty?"UNSAVED":"SAVED"}</span></div><div className="address-row">
+          <div className="request-tabs">{tabs.map(id=>{const r=requests.find(item=>item.id===id);if(!r)return null;return <div key={id} className={'request-tab '+(id===active?'active':'')}><button className="tab-title" title={r.name+" · double-click to rename"} onClick={()=>openRequest(id)} onDoubleClick={()=>{openRequest(id);if(!mobile)setRenaming(id)}}><span className={'method method-'+(r.language==='graphql'?'GQL':r.method)}>{r.language==='graphql'?'GQL':methodText(r.method)}</span><span>{r.name}</span></button><button className="tab-close" aria-label={'Close '+r.name} onClick={()=>closeTab(id)}><X size={13}/></button></div>})}<button className="add-tab" aria-label="New request tab" title="New request tab" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={17}/></button></div>
+          {!draft.id||tabs.length===0||organization.loading?<div className="main-empty"><Globe2 size={36}/><h2>{organization.loading?"Loading workspace…":"No request open"}</h2><p>Open a request from your collection or start a blank request.</p><div className="empty-request-actions"><button className="primary" disabled={!organization.loaded||organization.loading} onClick={()=>createRequest('rest')}><Plus size={15}/>REST request</button><button className="primary" disabled={!organization.loaded||organization.loading} onClick={()=>createRequest('graphql')}><Plus size={15}/>GraphQL request</button></div></div>:<>
+            <div className="request-header"><div className="request-eyebrow"><RequestName key={draft.id} name={draft.name} editing={renaming===draft.id} onEdit={()=>setRenaming(draft.id)} onSave={name=>{updateDraft({name});setRenaming(null)}} onCancel={()=>setRenaming(null)}/><span className="draft-badge">{demoMode?"DEMO DRAFT":organization.dirty?"UNSAVED":"SAVED"}</span><div className="protocol-switch" role="group" aria-label="Request protocol"><button aria-pressed={draft.language!=='graphql'} onClick={()=>switchProtocol('rest')}>REST</button><button aria-pressed={draft.language==='graphql'} onClick={()=>switchProtocol('graphql')}>GraphQL</button></div></div><div className="address-row">
                 <select aria-label="HTTP method" value={draft.method} disabled={draft.language==='graphql'} className={'method-select method-'+draft.method} onChange={e=>updateDraft({method:e.target.value as Method})}>{methods.map(m=><option key={m}>{m}</option>)}</select>
                 <input aria-label="Request URL" maxLength={4096} placeholder="Enter an HTTP request URL" value={draft.url} onChange={e=>updateDraft({url:e.target.value})}/>
               <button className="send-button" disabled={!canExecute&&!execution?.pending} title={execution?.pending?'Cancel request':demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request (Ctrl/Cmd+Enter)'} onClick={()=>execution?.pending?controllers.current.get(draft.id)?.abort():void sendRequest()}>{execution?.pending?'Cancel':'Send'} {execution?.pending?<X size={16}/>:<ArrowRight size={16}/>}</button></div>
-              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title={publicDemo&&draft.language==='graphql'?'Public GraphQL demo permits single requests only':'Open runner (Ctrl/Cmd+Shift+Enter)'} onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} disabled={preferences.loading||preferences.saving} onClick={()=>void preferences.save({...preferences.value,layout:layout==="side"?"stacked":"side"}).then(ok=>{if(!ok)setSettings(true)})}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?(draft.language==='graphql'?'GraphQL execution ready':'REST execution ready'):'Backend unavailable'}</span></div>
+              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title={publicDemo&&draft.language==='graphql'?'Public GraphQL demo permits single requests only':'Open runner (Ctrl/Cmd+Shift+Enter)'} onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} disabled={preferences.loading||preferences.saving} onClick={()=>void preferences.save({...preferences.value,layout:layout==="side"?"stacked":"side"}).then(ok=>{if(!ok)setSettings(true)})}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button>{mobile&&<button className="small-button response-jump" onClick={()=>document.querySelector('.response-pane')?.scrollIntoView({block:'start'})}>View response</button>}<span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?(draft.language==='graphql'?'GraphQL execution ready':'REST execution ready'):'Backend unavailable'}</span></div>
             </div>
             <div className={"editor-split "+(layout==="stacked"?"stacked":"")} style={layout==="stacked"?{gridTemplateRows:`minmax(130px,${split}fr) 7px minmax(130px,${100-split}fr)`}:{gridTemplateColumns:`minmax(280px,${split}fr) 7px minmax(300px,${100-split}fr)`}}>
               <section className="editor-pane request-pane">
@@ -327,16 +354,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
                 <nav className="section-tabs" aria-label="Request configuration">{requestSections.map(s=><button key={s} className={requestSection===s?'active':''} onClick={()=>setRequestSection(s)}>{s}{s==='Params'&&<small>{query.filter(q=>q.enabled).length}</small>}</button>)}</nav>
                 {requestSection==='Params'&&<KeyValueEditor key={draft.id+'params'} kind="parameter" title="Query parameters" rows={query} onChange={setQuery} help="Enabled query parameters are appended to the resolved URL."/>}
                 {requestSection==='Headers'&&<KeyValueEditor key={draft.id+'headers'} kind="header" title="Request headers" rows={headers} onChange={setHeaders} help="Enabled headers are sent with your request; workspace exports sanitize credentials."/>}
-                {requestSection==='Body'&&<div className="pane-content body-editor-content"><div className="subheading"><b>Request body</b><label className="body-language">Syntax <select aria-label="Request body language" value={draft.language} onChange={e=>{
-                  const language=e.target.value as EditorLanguage
-                  if(language==='graphql'){
-                    const graph=readGraphQlDraft(draft.body)
-                    if(draft.body&&!graph.query&&!graph.variables&&!graph.operationName&&!window.confirm('Replace the existing body with an empty GraphQL operation?'))return
-                    updateDraft({language,method:'POST',body:writeGraphQlDraft(graph)})
-                  }
-                  else if(draft.language==='graphql'){const graph=readGraphQlDraft(draft.body);let body=draft.body;try{body=JSON.stringify({query:graph.query,variables:graph.variables.trim()?JSON.parse(graph.variables):{},...(graph.operationName?{operationName:graph.operationName}:{})},null,2)}catch{/* preserve draft if incomplete */}updateDraft({language,body})}
-                  else updateDraft({language})
-                }}><option value="json">JSON</option><option value="plaintext">Text</option><option value="xml">XML</option><option value="html">HTML</option><option value="graphql">GraphQL</option></select></label></div>
+                {requestSection==='Body'&&<div className="pane-content body-editor-content"><div className="subheading"><b>Request body</b>{draft.language!=='graphql'&&<label className="body-language">Syntax <select aria-label="Request body language" value={draft.language} onChange={e=>updateDraft({language:e.target.value as EditorLanguage})}><option value="json">JSON</option><option value="plaintext">Text</option><option value="xml">XML</option><option value="html">HTML</option></select></label>}</div>
                 {draft.language==='graphql'?<GraphQlEditor key={draft.id} body={draft.body} theme={theme} onChange={body=>updateDraft({body})} onIntrospect={()=>void sendRequest(true)} disabled={!canExecute||execution?.pending===true||!!runner||!!collectionRun} publicDemo={publicDemo}/>:<>
                 <LazyEditor key={draft.id} label="Request body" value={draft.body??''} theme={theme} language={draft.language} onChange={body=>updateDraft({body})}/>
                 <p className="help-text">Diagnostics are advisory. Send intentionally invalid JSON if needed. GET and HEAD requests do not include a body. Ctrl/Cmd+Enter sends; Ctrl/Cmd+Shift+Enter opens the runner.</p></>}</div>}
@@ -356,6 +374,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
       </main>
     </div>
     <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v{version}</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>REST + GraphQL</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
+    {protocolChooser&&<RequestProtocolDialog onClose={()=>setProtocolChooser(null)} onChoose={protocol=>{const target=protocolChooser.target;setProtocolChooser(null);createRequest(protocol,target)}}/>}
     {organizationAction&&<OrganizationDialog action={organizationAction} document={data} onCancel={()=>setOrganizationAction(null)} onConfirm={confirmOrganization}/>}
     {exchange&&<ExchangeDialog document={data} demoMode={demoMode} onClose={()=>setExchange(false)} onImport={value=>organization.setDocument(value)}/>}
     {collectionRun&&<CollectionRunner name={collectionRun.name} items={collectionRun.items} workspaceId={workspaceId} enabled={canExecute} onClose={()=>setCollectionRun(null)} onResult={onCollectionResult}/>}
