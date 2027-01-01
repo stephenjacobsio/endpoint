@@ -66,7 +66,22 @@ for(const [method,url,headers] of [
 ]) await api('rest/execute','POST',{method,url,headers,timeoutSeconds:15},400)
 await api('rest/runs','POST',{request:{method:'GET',url:'https://example.com',headers:[],timeoutSeconds:15},count:1,intervalSeconds:1},400)
 
+// The public GraphQL allowlist must protect the authenticated API even if the
+// caller bypasses UI buttons. CI deliberately does not contact public services.
+const graphUrl='https://countries.trevorblades.com/graphql'
+const graph=(query,extra={})=>({method:'POST',url:graphUrl,headers:[{key:'Content-Type',value:'application/json',enabled:true}],body:JSON.stringify({query}),timeoutSeconds:15,...extra})
+for (const request of [
+  graph('mutation { edit }'),graph('subscription { updates }'),
+  graph('query One { __typename } query Two { __typename }'),
+  graph('{ __schema { types { name } } }'),
+  graph('{ countries { name } }',{url:graphUrl+'?token=secret'}),
+  graph('{ countries { name } }',{url:'https://countries.trevorblades.com/'}),
+  graph('{ countries { name } }',{headers:[{key:'Authorization',value:'secret',enabled:true}]}),
+  graph('{ countries { languages { name } } }')
+]) await api('rest/execute','POST',request,400)
+await api('rest/runs','POST',{request:graph('{ country(code:"US") { name } }'),count:1,intervalSeconds:1,confirmNonIdempotent:true},400)
+
 // Removed protocol routes must not be exposed in public demo mode.
 await api('mcp/servers','GET',undefined,404)
 await api('mcp/connect','POST',{serverId:'removed'},404)
-console.log('PASS: blank public signup and new workspace, saved environment/request preservation, blocked external REST/runner, removed routes return 404')
+console.log('PASS: blank public signup and new workspace, saved environment/request preservation, blocked external REST/runner and unsafe GraphQL operations, removed routes return 404')

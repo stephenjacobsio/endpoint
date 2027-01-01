@@ -181,7 +181,7 @@ export function AuthGate() {
             <button className="auth-primary" type="submit" disabled={pending}>{pending ? 'Please wait…' : setup ? 'Create owner account' : signup ? 'Sign up' : 'Sign in'}{pending ? <span className="auth-spinner" /> : <ArrowRight size={18}/>}</button>
           </form>
           {session?.registrationEnabled && session.initialized && <button className="auth-secondary" type="button" onClick={() => { setRegistering(value => !value); setError(''); setPassword(''); setConfirmation(''); setNeedsFactor(false); setSecondFactor('') }}>{signup ? 'Already have an account? Sign in' : 'New to Endpoint? Sign up'}</button>}
-          {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST requests go to JSONPlaceholder (mutations are not stored upstream); Do not enter confidential data.</p>}
+          {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST uses JSONPlaceholder (writes do not persist); GraphQL uses read-only Countries queries. Do not enter confidential data.</p>}
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password. Additional registration is disabled.' : 'Authentication is managed by the server.'}</p>
         </>}
         <DocumentationButton className="auth-docs-trigger" publicDemo={session?.publicDemo} />

@@ -31,8 +31,8 @@ public sealed class OutboundPolicy(IConfiguration configuration) : IOutboundPoli
 
         var host = NormalizeHost(uri.IdnHost);
         if (publicDemo && (uri.Scheme != "https" || uri.Port != 443 ||
-            !uri.IdnHost.Equals(DemoRestExecutor.Host, StringComparison.OrdinalIgnoreCase)))
-            throw new RestValidationException("Public demo allows only HTTPS JSONPlaceholder.");
+            !IsDemoHost(uri.IdnHost)))
+            throw new RestValidationException("Public demo allows only HTTPS JSONPlaceholder and Countries GraphQL.");
         if (IsMetadataHostname(host))
             throw new RestValidationException("Metadata destinations are always blocked.");
         if (IPAddress.TryParse(host, out var ip))
@@ -44,8 +44,8 @@ public sealed class OutboundPolicy(IConfiguration configuration) : IOutboundPoli
     {
         var host = NormalizeHost(context.DnsEndPoint.Host);
         var port = context.DnsEndPoint.Port;
-        if (publicDemo && (host != DemoRestExecutor.Host || port != 443))
-            throw new DestinationRejectedException("Public demo allows only HTTPS JSONPlaceholder.");
+        if (publicDemo && (!IsDemoHost(host) || port != 443))
+            throw new DestinationRejectedException("Public demo allows only HTTPS JSONPlaceholder and Countries GraphQL.");
         if (IsMetadataHostname(host))
             throw new DestinationRejectedException("Metadata destinations are always blocked.");
 
@@ -86,6 +86,7 @@ public sealed class OutboundPolicy(IConfiguration configuration) : IOutboundPoli
         }
     }
 
+    private static bool IsDemoHost(string host) => host.Equals(DemoRestExecutor.Host, StringComparison.OrdinalIgnoreCase) || DemoGraphQlPolicy.IsHost(host);
     private static string NormalizeHost(string host) => host.Trim('[', ']').TrimEnd('.').ToLowerInvariant();
     private static bool IsMetadataHostname(string host)
         => host is "metadata" or "metadata.google.internal" or "instance-data" or "instance-data.ec2.internal" ||

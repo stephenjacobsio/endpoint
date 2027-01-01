@@ -17,8 +17,9 @@ export function readGraphQlDraft(body?: string | null): GraphQlDraft {
 export function writeGraphQlDraft(draft: GraphQlDraft): string { return JSON.stringify(draft) }
 
 const schemaQuery = 'query EndpointSchema { __schema { queryType { name } mutationType { name } subscriptionType { name } types { kind name description fields(includeDeprecated: true) { name description isDeprecated deprecationReason args { name description defaultValue type { ...TypeRef } } type { ...TypeRef } } inputFields { name description defaultValue type { ...TypeRef } } enumValues(includeDeprecated: true) { name description isDeprecated deprecationReason } interfaces { name } possibleTypes { name } } } } fragment TypeRef on __Type { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } }'
-export function graphQlPayload(draft: GraphQlDraft, resolve: (value:string)=>string, introspection=false): string {
-  if (introspection) return JSON.stringify({query:schemaQuery,operationName:'EndpointSchema'})
+const demoSchemaQuery = 'query EndpointDemoSchema { __schema { queryType { name } types { kind name fields { name type { kind name } args { name } } } } }'
+export function graphQlPayload(draft: GraphQlDraft, resolve: (value:string)=>string, introspection=false,publicDemo=false): string {
+  if (introspection) return JSON.stringify(publicDemo?{query:demoSchemaQuery,operationName:'EndpointDemoSchema'}:{query:schemaQuery,operationName:'EndpointSchema'})
   const query=resolve(draft.query)
   if (!query.trim()) throw new Error('Enter a GraphQL query or mutation.')
   let variables: unknown = {}

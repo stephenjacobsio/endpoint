@@ -74,7 +74,7 @@ Inside Docker, `localhost` refers to Endpoint's container, not the host machine.
 
 In a request, choose **Body → GraphQL**. Enter the actual GraphQL endpoint URL. Write a query or mutation, optional JSON object variables, and an operation name when the document contains multiple operations. Endpoint sends a JSON HTTP POST envelope using the same authenticated HTTP transport, environment variables, timeouts and response limits as other requests. The query and variables have separate syntax-highlighted editors. Save the request to keep its GraphQL draft scoped to the current workspace.
 
-Click **Inspect schema** to explicitly send an introspection query using the same URL and authorization. The actual response appears in the response inspector without changing your draft or running request assertions. GraphQL errors can accompany HTTP 200 responses; inspect the response data and errors. GraphQL subscriptions, automatic schema completion, and GraphQL-specific import/export are not supported. Sanitized exports omit GraphQL bodies because operation text may contain inline credentials. The public Render demo supports saving GraphQL configurations, but live GraphQL execution requires self-hosting.
+Click **Inspect schema** to explicitly send an introspection query using the same URL and authorization. The actual response appears in the response inspector without changing your draft or running request assertions. GraphQL errors can accompany HTTP 200 responses; inspect the response data and errors. GraphQL subscriptions, automatic schema completion, and GraphQL-specific import/export are not supported. Sanitized exports omit GraphQL bodies because operation text may contain inline credentials. The public Render demo supports real read-only GraphQL queries and schema inspection at the documented public [Countries GraphQL API](https://studio.apollographql.com/public/countries), endpoint `https://countries.trevorblades.com/graphql`. Enter the URL and your own query in an empty draft. Shared demo limits apply; self-host to execute mutations, repeat GraphQL requests or connect to other authorized APIs.
 
 ## App settings
 
@@ -148,7 +148,7 @@ Endpoint follows GitHub Flow: short-lived `feature/*`, `fix/*` and `chore/*` bra
 
 ## Public portfolio demo
 
-For a free Render service backed by a separate PostgreSQL database, use the restricted [public demo deployment guide](docs/render-demo.md). It offers login/signup and persisted isolated workspaces with real JSONPlaceholder REST requests; live GraphQL execution requires self-hosting. JSONPlaceholder simulates writes upstream without persisting them. Arbitrary outbound destinations are blocked.
+For a free Render service backed by a separate PostgreSQL database, use the restricted [public demo deployment guide](docs/render-demo.md). It offers login/signup and persisted isolated workspaces with real JSONPlaceholder REST requests and read-only Countries GraphQL queries. JSONPlaceholder simulates writes upstream without persisting them. Arbitrary outbound destinations are blocked.
 
 ## Security and status
 
