@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using Endpoint.Api.Demo;
-using Endpoint.Api.Mcp;
 using Endpoint.Api.Rest;
 using Endpoint.Api.Organization;
 using System.Text.Json;
@@ -63,16 +62,6 @@ for (int i = 2; i < 60; i++)
 var limited = await demo.ExecuteAsync(new("GET", DemoRestExecutor.BaseUrl + "/posts", [], null), CancellationToken.None);
 Check(limited.StatusCode == 429 && handler.Calls == 60, "Rate-limited execution must not contact upstream.");
 
-try
-{
-    await new DemoMcpTransport().OpenAsync(new("demo", "External", "https://example.invalid/mcp", []), CancellationToken.None);
-    throw new Exception("Public MCP unexpectedly connected.");
-}
-catch (McpTransportException exception)
-{
-    Check(exception.Message.Contains("disabled", StringComparison.OrdinalIgnoreCase), "Public MCP must explain its restriction.");
-}
-
 // Request-specific metadata remains private workspace state; serialized snapshots
 // retain it, but interchange exports never disclose auth, notes or test values.
 var metadata = new WorkspaceRequest("request", "collection", null, "Private request", "GET", "https://postman-echo.com/get",
@@ -118,7 +107,7 @@ var legacy = metadata with { Auth = null, Description = null, Assertions = null 
 var legacyJson = JsonSerializer.Serialize(legacy, WorkspaceValidation.JsonOptions);
 Check(!legacyJson.Contains("\"auth\"") && !legacyJson.Contains("\"assertions\""), "Legacy optional fields remain omitted.");
 
-Console.WriteLine("PASS: strict JSONPlaceholder allowlist, blocked private destinations/headers, upstream relay, redirect non-following, rate cap, and no public MCP transport.");
+Console.WriteLine("PASS: strict JSONPlaceholder allowlist, blocked private destinations/headers, upstream relay, redirect non-following, rate cap.");
 
 static void Check(bool condition, string message)
 {

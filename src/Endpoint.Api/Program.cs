@@ -3,7 +3,6 @@ using Endpoint.Api.Auth;
 using Endpoint.Api.Demo;
 using Endpoint.Api.Rest;
 using Endpoint.Api.Organization;
-using Endpoint.Api.Mcp;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -22,7 +21,6 @@ builder.Services.AddDbContext<EndpointDbContext>(options => options.UseNpgsql(co
 builder.Services.AddProblemDetails();
 builder.Services.AddRestWorkspace(mode.PublicDemo);
 builder.Services.AddOrganization();
-builder.Services.AddMcpWorkspace(mode.PublicDemo);
 builder.Services.AddScoped<IPasswordHasher<OwnerAccount>, PasswordHasher<OwnerAccount>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
@@ -60,7 +58,6 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddRestRateLimits();
-    options.AddMcpRateLimits();
     options.AddPolicy("mfa", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions
@@ -88,7 +85,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Self-hosted mode is for trusted hosts/LAN only; public demo uses simulated outbound operations.
+// Self-hosted mode is for trusted hosts/LAN only; public demo restricts outbound HTTP operations.
 app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -127,7 +124,6 @@ app.MapGet("/api/health", async (EndpointDbContext db, CancellationToken ct) =>
 app.MapOwnerAuthentication();
 app.MapRestWorkspace();
 app.MapOrganization();
-app.MapMcpWorkspace();
 
 app.MapGet("/api/preferences", async (HttpContext context, EndpointDbContext db, CancellationToken ct) =>
 {

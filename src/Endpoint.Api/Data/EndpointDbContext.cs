@@ -14,6 +14,7 @@ public sealed class EndpointDbContext(DbContextOptions<EndpointDbContext> option
     public DbSet<AccountWorkspace> AccountWorkspaces => Set<AccountWorkspace>();
     public DbSet<SavedWorkspace> SavedWorkspaces => Set<SavedWorkspace>();
     public DbSet<RequestHistoryEntry> RequestHistory => Set<RequestHistoryEntry>();
+    // Legacy schema only: preserving the original model prevents destructive migration changes.
     public DbSet<McpSavedServers> McpSavedServers => Set<McpSavedServers>();
     public DbSet<McpProtocolLog> McpProtocolLogs => Set<McpProtocolLog>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)

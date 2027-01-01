@@ -40,15 +40,11 @@ await api('preferences',{cookie:second.session,method:'PUT',body:{theme:'dark'}}
 assert.deepEqual((await api('preferences',{cookie:owner.session})).data,{theme:'light',layout:'stacked',defaultTimeoutSeconds:27})
 await api('preferences',{cookie:owner.session,method:'PUT',body:{theme:'dark'}})
 assert.deepEqual((await api('preferences',{cookie:owner.session})).data,{theme:'dark',layout:'stacked',defaultTimeoutSeconds:27})
-const firstMcp=(await api('mcp/servers',{cookie:owner.session})).data
-const secondMcp=(await api('mcp/servers',{cookie:second.session})).data
-assert.deepEqual(secondMcp.servers,[])
-secondMcp.servers.push({id:'second-mcp',name:'Second account MCP',url:'http://localhost:5001/mcp',headers:[]})
-await api('mcp/servers',{cookie:second.session,method:'PUT',body:secondMcp})
-assert.deepEqual((await api('mcp/servers',{cookie:owner.session})).data,firstMcp)
+await api('mcp/servers',{cookie:owner.session,status:404})
+await api('mcp/connect',{cookie:second.session,method:'POST',body:{serverId:'removed'},status:404})
 assert.equal((await api('history',{cookie:second.session})).data.entries.length,0)
 assert.ok((await api('history',{cookie:owner.session})).data.entries.length > 0)
 await api('auth/logout',{cookie:second.session,method:'POST'})
 const logged=(await api('auth/login',{method:'POST',body:{username:'CI-SECOND',password}})).session
 assert.equal((await api('workspace',{cookie:logged})).data.workspace.requests[0].name,'Second account only')
-console.log('PASS: multiple users, case-insensitive login, and independent workspace, preferences and MCP configuration')
+console.log('PASS: multiple users, case-insensitive login, and independent workspace and preferences; removed routes return 404')

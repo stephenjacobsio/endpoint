@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { startMcpFixture } from './mcp-fixture.mjs'
 
 const base = process.env.ENDPOINT_TEST_URL || 'http://127.0.0.1:5080'
 const password = 'test-only-password'
@@ -25,7 +24,6 @@ if(process.argv[2]==='read'){
   const workspace=(await call('workspace',{cookie,workspace:retained.id})).data.workspace
   assert.equal(workspace.requests[0].name,marker)
   assert.equal(workspace.environments[0].variables[0].value,'secret-only-here')
-  assert.equal((await call('mcp/servers',{cookie,workspace:retained.id})).data.servers[0].name,'Workspace MCP')
   assert.ok((await call('history',{cookie,workspace:retained.id})).data.entries.length>0)
   assert.ok((await call('history',{cookie,workspace:list[0].id})).data.entries.length===0)
   console.log('PASS: named workspace and scoped records survived API restart')
@@ -52,19 +50,12 @@ assert.equal(saved.revision,2)
 await call('workspace',{...scoped,method:'PUT',body:draft,status:409})
 assert.deepEqual((await call('workspace',{cookie,workspace:first.id})).data,original)
 assert.deepEqual((await call('workspace',{cookie})).data,original)
-for(const path of ['workspace','history','mcp/servers'])await call(path,{cookie:other,workspace:created.id,status:404})
+for(const path of ['workspace','history'])await call(path,{cookie:other,workspace:created.id,status:404})
 await call('workspaces/'+created.id,{cookie:other,method:'PUT',body:{name:'Unauthorized rename'},status:404})
 await call('workspaces/'+created.id,{cookie:other,method:'DELETE',status:404})
 await call('workspace',{cookie,workspace:'malformed',status:400})
-const mcp=(await call('mcp/servers',scoped)).data
-assert.deepEqual(mcp.servers,[])
-mcp.servers.push({id:'test',name:'Workspace MCP',url:'http://localhost:5001/mcp',headers:[]})
-await call('mcp/servers',{...scoped,method:'PUT',body:mcp})
-assert.deepEqual((await call('mcp/servers',{cookie,workspace:first.id})).data.servers,[])
-
 const restFixture=http.createServer((req,res)=>res.writeHead(200,{'Content-Type':'application/json'}).end('{"ok":true}'))
 await new Promise(resolve=>restFixture.listen(5000,'127.0.0.1',resolve))
-const fixture=await startMcpFixture({testMode:true})
 try {
   const request={method:'GET',url:'http://127.0.0.1:5000/workspace',headers:[],body:null,timeoutSeconds:15}
   assert.equal((await call('rest/execute',{...scoped,method:'POST',body:request})).data.statusCode,200)
@@ -76,25 +67,13 @@ try {
   await call('rest/runs/'+run.id,{cookie,workspace:first.id,method:'DELETE',status:404})
   await call('rest/runs/'+run.id,scoped)
   await call('rest/runs/'+run.id,{...scoped,method:'DELETE'})
-  const connection=(await call('mcp/connect',{...scoped,method:'POST',body:{serverId:'test'}})).data
-  const path='mcp/connections/'+connection.connectionId
-  const operation={name:'echo_message',arguments:{message:'scoped'},confirmed:true}
-  await call(path+'/tools/call',{cookie,workspace:first.id,method:'POST',body:operation,status:404})
-  await call(path+'/tools/call',{...scoped,method:'POST',body:operation})
-  assert.equal((await call(path+'/logs',{cookie,workspace:first.id})).data.entries.length,0)
-  assert.ok((await call(path+'/logs',scoped)).data.entries.length>=2)
-  await call(path,{cookie,workspace:first.id,method:'DELETE',status:404})
   const discard=(await call('workspaces',{cookie,method:'POST',body:{name:'Delete me'}})).data
   await call('workspace',{cookie,workspace:discard.id})
-  await call('mcp/servers',{cookie,workspace:discard.id})
   await call('workspaces/'+discard.id,{cookie,method:'DELETE'})
   await call('workspace',{cookie,workspace:discard.id,status:404})
-  await call('mcp/servers',{cookie,workspace:discard.id,status:404})
   // Keep existing first and renamed workspaces for post-restart verification.
   assert.equal((await call('workspaces',{cookie})).data.length,2)
-  await call(path,{...scoped,method:'DELETE'})
 }finally{
-  await fixture.stop()
   await new Promise(resolve=>restFixture.close(resolve))
 }
-console.log('PASS: named workspace CRUD, account/workspace isolation, revisions, REST history and runs, MCP discovery/operations/logs')
+console.log('PASS: named workspace CRUD, account/workspace isolation, revisions, REST history and runs')
