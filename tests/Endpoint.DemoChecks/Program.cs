@@ -62,6 +62,68 @@ for (int i = 2; i < 60; i++)
 var limited = await demo.ExecuteAsync(new("GET", DemoRestExecutor.BaseUrl + "/posts", [], null), CancellationToken.None);
 Check(limited.StatusCode == 429 && handler.Calls == 60, "Rate-limited execution must not contact upstream.");
 
+// Public GraphQL is an independently rate-limited, read-only real HTTP transport.
+using var graphHandler = new MockUpstream();
+using var graphDemo = new DemoRestExecutor(new RestExecutor(policy, new MockFactory(graphHandler)));
+const string graphUrl = "https://countries.trevorblades.com/graphql";
+RestRequest GraphRequest(string query, string? operation = null) => new("POST", graphUrl,
+    [new("Content-Type", "application/json"), new("Accept", "application/graphql-response+json, application/json")],
+    JsonSerializer.Serialize(new { query, operationName = operation, variables = new { code = "US" } }));
+var allowedGraph = GraphRequest("query Country($code: ID!) { country(code: $code) { name capital } }", "Country");
+graphDemo.Validate(allowedGraph);
+const string compactSchema = "query EndpointDemoSchema { __schema { queryType { name } types { kind name fields { name type { kind name } args { name } } } } }";
+var schemaRequest = allowedGraph with { Body = JsonSerializer.Serialize(new { query = compactSchema, operationName = "EndpointDemoSchema" }) };
+graphDemo.Validate(schemaRequest);
+ExpectBlocked(() => graphDemo.Validate(GraphRequest(compactSchema, "EndpointDemoSchema"))); // non-empty variables
+
+graphDemo.Validate(GraphRequest("{ countries { code name } }"));
+graphDemo.Validate(GraphRequest("query { country(code: \"US\") { ...CountryFields } } fragment CountryFields on Country { name }"));
+foreach (var invalidGraph in new[]
+{
+    allowedGraph with { Url = "http://countries.trevorblades.com/graphql" },
+    allowedGraph with { Url = graphUrl + "?token=secret" },
+    allowedGraph with { Url = graphUrl + "/" },
+    allowedGraph with { Url = "https://countries.trevorblades.com/" },
+    allowedGraph with { Url = "https://countries.trevorblades.com:444/graphql" },
+    allowedGraph with { Url = "https://user:pass@countries.trevorblades.com/graphql" },
+    allowedGraph with { Url = "https://countries.trevorblades.com.evil.invalid/graphql" },
+    allowedGraph with { Method = "GET" },
+    allowedGraph with { Headers = [new("Authorization", "secret")] },
+    allowedGraph with { Headers = [new("Cookie", "secret")] },
+    allowedGraph with { Headers = [new("Accept", "secret")] },
+    allowedGraph with { Headers = [new("Content-Type", "text/plain")] },
+    allowedGraph with { Body = "[{\"query\":\"{ country(code:\\\"US\\\"){name}}\"}]" },
+    allowedGraph with { Body = "{\"query\":\"{__typename}\",\"query\":\"mutation { edit }\"}" },
+    allowedGraph with { Body = "{\"query\":\"{__typename}\",\"extensions\":{}}" },
+    allowedGraph with { Body = "{\"query\":\"{__typename}\",\"variables\":[]}" },
+    allowedGraph with { Body = new string('x', 8193) },
+    GraphRequest("mutation { fake }"), GraphRequest("subscription { fake }"),
+    GraphRequest("query Safe { __typename } mutation Other { fake }", "Safe"),
+    GraphRequest("query Safe { __typename } query Other { __typename }", "Safe"),
+    GraphRequest("query Safe { __typename }", "Wrong"),
+    GraphRequest("{"), GraphRequest("{ __schema { types { name } } }"),
+    GraphRequest("{ country(code: \"US\") { continent { countries { name } } } }"),
+    GraphRequest("{ countries { languages { name } } }"),
+    GraphRequest("{ country(code: \"US\") { ...A } } fragment A on Country { ...A }"),
+    GraphRequest("{ country(code: \"US\") { ...Missing } }"),
+    GraphRequest("{ a { b { c { d { e { f } } } } } }"),
+    GraphRequest("{ " + string.Join(' ', Enumerable.Range(0, 101).Select(i => $"alias{i}: __typename")) + " }")
+}) ExpectBlocked(() => graphDemo.Validate(invalidGraph));
+ExpectBlocked(() => graphDemo.ValidateForRun(allowedGraph));
+Check(graphHandler.Calls == 0, "GraphQL validation and denied runs must not reach upstream.");
+var graphResponse = await graphDemo.ExecuteAsync(allowedGraph, CancellationToken.None);
+Check(graphResponse.StatusCode == 200 && graphResponse.Body == MockUpstream.Body && graphHandler.RequestBody == allowedGraph.Body,
+    "GraphQL queries relay the actual upstream data and request envelope.");
+graphHandler.Status = HttpStatusCode.BadRequest;
+var graphError = await graphDemo.ExecuteAsync(GraphRequest("{ unknownField }"), CancellationToken.None);
+Check(graphError.StatusCode == 400 && graphError.Body == MockUpstream.Body, "Upstream GraphQL errors are relayed.");
+graphHandler.Status = HttpStatusCode.OK;
+for (int i = 2; i < 8; i++) await graphDemo.ExecuteAsync(allowedGraph, CancellationToken.None);
+var graphLimited = await graphDemo.ExecuteAsync(allowedGraph, CancellationToken.None);
+Check(graphLimited.StatusCode == 429 && graphHandler.Calls == 8, "GraphQL demo traffic has a strict independent shared cap.");
+var restAfterGraph = await graphDemo.ExecuteAsync(new("GET", DemoRestExecutor.BaseUrl + "/posts", [], null), CancellationToken.None);
+Check(restAfterGraph.StatusCode == 200 && graphHandler.Calls == 9, "GraphQL limiter must not consume the REST allowance.");
+
 // Request-specific metadata remains private workspace state; serialized snapshots
 // retain it, but interchange exports never disclose auth, notes or test values.
 var metadata = new WorkspaceRequest("request", "collection", null, "Private request", "GET", "https://postman-echo.com/get",
@@ -107,7 +169,7 @@ var legacy = metadata with { Auth = null, Description = null, Assertions = null 
 var legacyJson = JsonSerializer.Serialize(legacy, WorkspaceValidation.JsonOptions);
 Check(!legacyJson.Contains("\"auth\"") && !legacyJson.Contains("\"assertions\""), "Legacy optional fields remain omitted.");
 
-Console.WriteLine("PASS: strict JSONPlaceholder allowlist, blocked private destinations/headers, upstream relay, redirect non-following, rate cap.");
+Console.WriteLine("PASS: strict REST and GraphQL allowlists, bounded read-only queries, blocked private destinations/headers/runs, upstream relay/errors, redirect non-following, independent rate caps.");
 
 static void Check(bool condition, string message)
 {
