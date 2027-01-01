@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Folder, X } from 'lucide-react'
 import type { ItemRef, Target, WorkspaceDocument } from './workspace-model'
 import { affectedItems, folderPath } from './workspace-model'
+import type { RequestProtocol } from '../graphql/request-protocol'
 export type OrganizationAction =
-  {type:'collection'}|{type:'folder';target:Target}|{type:'rename';item:ItemRef}|
+  {type:'collection';requestProtocol?:RequestProtocol}|{type:'folder';target:Target}|{type:'rename';item:ItemRef}|
   {type:'delete';item:ItemRef}|{type:'move';id:string}|{type:'reload'}|{type:'signout'}|
   {type:'environment'}|{type:'rename-environment';id:string}|{type:'delete-environment';id:string}
 export function OrganizationDialog({action,document,onCancel,onConfirm}:{
