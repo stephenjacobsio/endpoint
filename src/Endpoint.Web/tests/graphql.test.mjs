@@ -40,3 +40,10 @@ test('GraphQL uses JSON POST and preserves user authorization and accept headers
   assert.equal(req.method,'GET')
   assert.equal(graphQlRequest({...req,headers:[]},'{}').headers[1].value,'application/graphql-response+json, application/json')
 })
+
+test('schema inspection uses the exact read-only public policy operation',async()=>{
+  const policy=await readFile(new URL('../../Endpoint.Api/Demo/DemoGraphQlPolicy.cs',import.meta.url),'utf8')
+  const permitted=policy.match(/SchemaQuery = "([^"]+)";/)?.[1]
+  assert.ok(permitted)
+  assert.equal(JSON.parse(graphQlPayload(readGraphQlDraft(null),v=>v,true,true)).query,permitted)
+})

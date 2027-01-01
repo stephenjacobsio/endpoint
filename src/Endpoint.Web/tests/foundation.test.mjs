@@ -4,7 +4,9 @@ import {readFile} from 'node:fs/promises'
 test('REST and GraphQL execution require a real authenticated backend',async()=>{
   const source=await readFile(new URL('../src/App.tsx',import.meta.url),'utf8')
   assert.match(source,/canExecute=!demoMode&&healthy/)
-  assert.match(source,/disabled=\{\(!canExecute\|\|publicDemo&&draft.language==='graphql'\)&&!execution\?\.pending\}/)
+  assert.match(source,/disabled=\{!canExecute&&!execution\?\.pending\}/)
+  assert.match(source,/publicDemo&&draft.language==='graphql'/)
+  assert.doesNotMatch(source,/GraphQL execution requires self-hosting Endpoint/)
   assert.doesNotMatch(source,/McpWorkspace|MCP workspace|MCP SERVERS/)
   assert.match(source,/REST \+ GraphQL/)
   assert.match(source,/GraphQlEditor/)
