@@ -41,6 +41,19 @@ const fixture = http.createServer(async (req, res) => {
     if (req.destroyed || error.code === 'ECONNRESET') return
     throw error
   }
+  if (url.pathname === '/graphql') {
+    const envelope = JSON.parse(Buffer.concat(chunks).toString())
+    if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json') || typeof envelope.query !== 'string') {
+      res.writeHead(400).end(JSON.stringify({ errors: [{ message: 'Expected GraphQL HTTP POST envelope' }] }))
+      return
+    }
+    if (envelope.operationName === 'EndpointSchema') {
+      res.end(JSON.stringify({ data: { __schema: { queryType: { name: 'Query' } } } }))
+    } else {
+      res.end(JSON.stringify({ data: { item: { id: envelope.variables?.id } }, operation: envelope.operationName }))
+    }
+    return
+  }
   res.end(JSON.stringify({ name: 'CafeLatte', method: req.method, query: url.searchParams.get('page'),
     header: req.headers['x-fixture-test'] ?? null, body: Buffer.concat(chunks).toString() }))
 })
@@ -93,6 +106,21 @@ try {
   assert.equal(post.statusCode, 200)
   assert.equal(JSON.parse(post.body).body, '{"name":"Coffee"}')
   assert.equal(writes, 1)
+
+  // The GraphQL editor uses the same real, guarded HTTP transport. Exercise a
+  // query with variables and an explicit schema introspection through the API.
+  const graphql = (body) => request(fixtureUrl + '/graphql', {
+    method: 'POST', headers: [{key:'Content-Type',value:'application/json',enabled:true}], body: JSON.stringify(body)
+  })
+  const graph = await call('/rest/execute', 'POST', graphql({
+    query:'query Item($id: ID!) { item(id: $id) { id } }', variables:{id:'42'}, operationName:'Item'
+  }))
+  assert.equal(graph.statusCode, 200)
+  assert.deepEqual(JSON.parse(graph.body), {data:{item:{id:'42'}}, operation:'Item'})
+  const schema = await call('/rest/execute', 'POST', graphql({query:'query EndpointSchema { __schema { queryType { name } } }',operationName:'EndpointSchema'}))
+  assert.equal(schema.statusCode, 200)
+  assert.equal(JSON.parse(schema.body).data.__schema.queryType.name,'Query')
+  console.log('GraphQL query variables and schema inspection relayed through the real HTTP transport.')
 
   const beforeBlocked = requestCount
   for (const url of ['http://169.254.169.254/latest/meta-data/', 'http://[fd00:ec2::254]/',

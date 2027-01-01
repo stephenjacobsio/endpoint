@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Focus Endpoint on REST and GraphQL. Remove the MCP workspace, API routes and SDK dependency while preserving old encrypted records and migration compatibility.
+
+
+## Unreleased
+
 ## 0.8.0 — Advanced request workbench and account security (2026-12-30)
 - Expand the HTTP workbench with optional Bearer, Basic and API-key auth, bulk parameters and headers, request notes, duplicated requests, automatic content types, cancellation, code generation, response downloads, and an explicit no-environment choice.
 - Run declarative response assertions against actual responses and execute selected collection requests sequentially; preserve the existing configurable repeated-request traffic runner and write confirmation.

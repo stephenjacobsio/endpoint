@@ -1,6 +1,5 @@
 using Endpoint.Api.Data;
 using Endpoint.Api.Demo;
-using Endpoint.Api.Mcp;
 using Endpoint.Api.Rest;
 using Microsoft.EntityFrameworkCore;
 
@@ -171,14 +170,13 @@ internal static class AccountWorkspaceEndpoints
             catch (WorkspaceValidationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         });
         group.MapDelete("/{id:guid}", async (HttpContext context, Guid id, AccountWorkspaceStore store,
-            RequestRunner runner, McpConnectionRegistry mcp, CancellationToken ct) =>
+            RequestRunner runner, CancellationToken ct) =>
         {
             var workspace = new WorkspaceScope(OrganizationEndpoints.OwnerId(context), id);
             try
             {
                 if (!await store.DeleteAsync(workspace, ct)) return Results.NotFound(new { error = "Workspace not found." });
                 runner.CancelWorkspace(workspace);
-                await mcp.DisconnectWorkspaceAsync(workspace);
                 return Results.Ok(new { deleted = true });
             }
             catch (WorkspaceValidationException ex) { return Results.BadRequest(new { error = ex.Message }); }

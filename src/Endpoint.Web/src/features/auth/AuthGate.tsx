@@ -146,12 +146,12 @@ export function AuthGate() {
       <div className="auth-story-main">
         <span className="auth-kicker"><span className="tiny-dot" /> DEVELOPER WORKSPACE</span>
         <h1>Build, test, explore.<br /><span>On your terms.</span></h1>
-        <p>A self-hosted workspace for REST APIs and Model Context Protocol servers. Your tools, your server, your data.</p>
+        <p>A self-hosted workspace for REST and GraphQL APIs. Your tools, your server, your data.</p>
         <div className="auth-feature"><div><Globe2 size={20} /></div><span><b>REST workspace</b><small>Draft requests and explore responses.</small></span></div>
-        <div className="auth-feature"><div><Braces size={20} /></div><span><b>MCP workspace</b><small>Explore the foundation for model-connected tools.</small></span></div>
+        <div className="auth-feature"><div><Braces size={20} /></div><span><b>GraphQL requests</b><small>Write queries and mutations, inspect schemas, and review real responses.</small></span></div>
         <div className="auth-feature"><div><ShieldCheck size={20} /></div><span><b>Local by design</b><small>Private workspaces with optional registration.</small></span></div>
       </div>
-      <div className="auth-story-foot"><Server size={15} /> SELF-HOSTED <span /> MILESTONE 5</div>
+      <div className="auth-story-foot"><Server size={15} /> SELF-HOSTED <span /> REST + GRAPHQL</div>
     </section>
     <section className="auth-main" aria-label="Account access">
       <div className="auth-form-wrap">
@@ -181,7 +181,7 @@ export function AuthGate() {
             <button className="auth-primary" type="submit" disabled={pending}>{pending ? 'Please wait…' : setup ? 'Create owner account' : signup ? 'Sign up' : 'Sign in'}{pending ? <span className="auth-spinner" /> : <ArrowRight size={18}/>}</button>
           </form>
           {session?.registrationEnabled && session.initialized && <button className="auth-secondary" type="button" onClick={() => { setRegistering(value => !value); setError(''); setPassword(''); setConfirmation(''); setNeedsFactor(false); setSecondFactor('') }}>{signup ? 'Already have an account? Sign in' : 'New to Endpoint? Sign up'}</button>}
-          {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST requests go to JSONPlaceholder (mutations are not stored upstream); MCP connections are disabled on the public site. Do not enter confidential data.</p>}
+          {session?.publicDemo && <p className="auth-fineprint" role="note">Public demo: use a throwaway username/password. REST requests go to JSONPlaceholder (mutations are not stored upstream); Do not enter confidential data.</p>}
           <p className="auth-fineprint"><ShieldCheck size={15}/>{setup ? 'There is no default password. Additional registration is disabled.' : 'Authentication is managed by the server.'}</p>
         </>}
         <DocumentationButton className="auth-docs-trigger" publicDemo={session?.publicDemo} />

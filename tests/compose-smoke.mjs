@@ -25,7 +25,6 @@ const project = 'endpoint-smoke-' + randomBytes(6).toString('hex')
 const databasePassword = randomBytes(24).toString('hex')
 const ownerPassword = randomBytes(24).toString('hex')
 const draftCanary = 'draft-secret-' + randomBytes(12).toString('hex')
-const serverCanary = 'server-secret-' + randomBytes(12).toString('hex')
 const username = 'compose-smoke-owner'
 const directory = mkdtempSync(join(tmpdir(), 'endpoint-compose-smoke-'))
 const releaseFile = fileURLToPath(new URL('../compose.release.yml', import.meta.url))
@@ -38,7 +37,7 @@ let expectedImageId
 
 function redact(value) {
   let text = String(value ?? '')
-  for (const secret of [databasePassword, ownerPassword, draftCanary, serverCanary, cookie]) {
+  for (const secret of [databasePassword, ownerPassword, draftCanary, cookie]) {
     if (secret) text = text.split(secret).join('[redacted]')
   }
   return text
@@ -257,10 +256,8 @@ function queryDatabase(sql) {
 function inspectEncryptedStorage() {
   // Canary values are synthetic hex strings. Return only counts/booleans, never raw DB content.
   const workspace = queryDatabase(`SELECT count(*)::text || ':' || coalesce(bool_and(position('${draftCanary}' in "ProtectedDocument") = 0),false)::text FROM "SavedWorkspaces"`)
-  const servers = queryDatabase(`SELECT count(*)::text || ':' || coalesce(bool_and(position('${serverCanary}' in "ProtectedDocument") = 0),false)::text FROM "McpSavedServers"`)
   const owner = queryDatabase(`SELECT count(*)::text || ':' || coalesce(bool_and(position('${ownerPassword}' in "PasswordHash") = 0),false)::text FROM "OwnerAccounts"`)
   assert.equal(workspace, '1:true', 'Workspace document must be present and not contain plaintext canary.')
-  assert.equal(servers, '1:true', 'MCP configuration must be present and not contain plaintext canary.')
   assert.equal(owner, '1:true', 'Owner must be unique and password not stored in plaintext.')
 }
 
@@ -304,7 +301,7 @@ try {
   assert.equal(fresh.initialized,false)
   assert.equal(fresh.authenticated,false)
   await api(base,'workspace',{status:401})
-  await api(base,'mcp/servers',{status:401})
+  await api(base,'mcp/servers',{status:404})
   const setup = await api(base,'auth/setup',{method:'POST',body:{username,password:ownerPassword}})
   assert.equal(setup.data.authenticated,true)
   saveCookie(setup.response)
@@ -321,12 +318,9 @@ try {
     timeoutSeconds:15,language:'json'})
   const savedDraft = (await api(base,'workspace',{method:'PUT',authenticated:true,body:draft})).data
   assert.equal(savedDraft.revision,draft.revision+1)
+  await api(base,'mcp/servers',{authenticated:true,status:404})
+  await api(base,'mcp/connect',{method:'POST',authenticated:true,body:{serverId:'removed'},status:404})
 
-  const configs = (await api(base,'mcp/servers',{authenticated:true})).data
-  assert.deepEqual(configs.servers, [], 'Fresh MCP workspace should be empty.')
-  configs.servers.push({id:'compose-mcp',name:'Compose test server',url:'http://localhost:5001/mcp',headers:[{key:'Authorization',value:serverCanary,enabled:false}]})
-  const savedConfigs = (await api(base,'mcp/servers',{method:'PUT',authenticated:true,body:configs})).data
-  assert.equal(savedConfigs.revision,configs.revision+1)
   inspectEncryptedStorage()
 
   console.log('Recreating both services while preserving named data and key volumes…')
@@ -348,7 +342,6 @@ try {
   assert.equal((await api(base,'preferences',{authenticated:true})).data.theme,'light')
   await inspectLanHost(port)
   assert.deepEqual((await api(base,'workspace',{authenticated:true})).data,savedDraft,'Workspace revision/content did not survive recreation.')
-  assert.deepEqual((await api(base,'mcp/servers',{authenticated:true})).data,savedConfigs,'MCP configurations did not survive recreation.')
   inspectEncryptedStorage()
   await api(base,'auth/logout',{method:'POST',authenticated:true,body:{}})
   cookie=''

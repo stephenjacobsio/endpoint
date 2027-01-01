@@ -3,8 +3,8 @@ import { AccountWorkspaceHost, AccountWorkspacePicker } from './features/organiz
 import type { WorkspaceSelection } from './features/organization/AccountWorkspacePicker'
 import { version } from './services/version'
 import { useCallback,useEffect,useRef,useState } from 'react'
-import { ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Columns2, Plus, Play, Save, Settings2, Sun, X, Zap } from 'lucide-react'
-import type { Health, Method, Workspace } from './types/workspace'
+import { ArrowRight, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Database, Globe2, History, Layers3, ListTree, LogOut, Moon, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Columns2, Plus, Play, Save, Settings2, Sun, X, Zap } from 'lucide-react'
+import type { Health, Method } from './types/workspace'
 import { getHealth } from './services/api'
 import { ResponseViewer } from './features/rest/ResponseViewer'
 import { RequestRunner } from './features/rest/RequestRunner'
@@ -36,7 +36,6 @@ import { HistoryPanel } from './features/organization/HistoryPanel'
 import { deleteItem, folderPath, moveRequest, renameItem } from './features/organization/workspace-model'
 import type { Target, WorkspaceRequest } from './features/organization/workspace-model'
 import './features/organization/organization.css'
-import { McpWorkspace } from './features/mcp/McpWorkspace'
 import { DocumentationButton } from './features/docs/DocumentationButton'
 import { AccountMenu } from './features/auth/AccountMenu'
 import { SettingsDialog } from './features/settings/SettingsDialog'
@@ -61,7 +60,6 @@ interface AppProps {
 }
 function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = false, onExit, exitPending = false, exitError }: AppProps & { selection?:WorkspaceSelection }) {
   const workspaceId=useActiveWorkspaceId()
-  const [workspace,setWorkspace]=useState<Workspace>('rest')
   const preferences=useAppPreferences(demoMode)
   const {theme,layout,defaultTimeoutSeconds}=preferences.value
   const [health,setHealth]=useState<Health|null>(null)
@@ -81,8 +79,6 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   const [organizationError,setOrganizationError]=useState('')
   const [exchange,setExchange]=useState(false)
   const [historyRefresh,setHistoryRefresh]=useState(0)
-  const [mcpDirty,setMcpDirty]=useState(false)
-  const [mcpBusy,setMcpBusy]=useState(false)
   const [split,setSplit]=useState(46)
   const [tabViews,setTabViews]=useState<Record<string,TabView>>({})
   const [executions,setExecutions]=useState<Record<string,Execution>>({})
@@ -194,8 +190,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   },[runner])
 
   const status=checking?'Checking…':healthy?'Connected':healthError?'Backend offline':'Database unavailable'
-  function chooseWorkspace(value:Workspace){setWorkspace(value);setSide(value==='rest'?'collections':'servers')}
-  function openRequest(id:string){setWorkspace('rest');setActive(id);setTabs(old=>old.includes(id)?old:[...old,id]);setRenaming(null)}
+  function openRequest(id:string){setActive(id);setTabs(old=>old.includes(id)?old:[...old,id]);setRenaming(null)}
   function closeTab(id:string){const remain=tabs.filter(t=>t!==id);setTabs(remain);if(active===id){setRenaming(null);setActive(remain[remain.length-1]??'')}}
   function newRequest(explicitTarget?:Target){
     if(preferences.loading){setOrganizationError("Wait for your app preferences to load before creating a request.");return}
@@ -248,12 +243,12 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
   useEffect(()=>{
     function shortcuts(event:KeyboardEvent){
       if(event.isComposing||event.repeat||runner||collectionRun||settings||renaming||organizationAction||exchange||document.querySelector('.docs-dialog[open], .account-workspace-picker [role=dialog]'))return
-      if(workspace==='rest'&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){
         event.preventDefault();event.stopPropagation()
         if(!demoMode&&healthy&&organization.dirty&&!organization.loading&&!organization.saving&&!organization.conflict)void organization.save()
         return
       }
-      if(workspace==='rest'&&tabs.length>0&&(event.ctrlKey||event.metaKey)&&event.key==='Enter'){
+      if(tabs.length>0&&(event.ctrlKey||event.metaKey)&&event.key==='Enter'){
         event.preventDefault();event.stopPropagation()
         if(event.shiftKey)openRequestRunner()
         else void sendRequest()
@@ -263,40 +258,35 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     return()=>window.removeEventListener('keydown',shortcuts,true)
   })
   function canLeaveWorkspace(){
-    if(preferences.saving||organization.saving||mcpBusy||runner||collectionRun||exchange||Object.values(executions).some(result=>result.pending)){
-      setOrganizationError('Finish the current save, request, runner or MCP operation before switching workspaces.')
+    if(preferences.saving||organization.saving||runner||collectionRun||exchange||Object.values(executions).some(result=>result.pending)){
+      setOrganizationError('Finish the current save, request, or runner before switching workspaces.')
       return false
     }
-    return !(organization.dirty||mcpDirty) || window.confirm('Discard unsaved REST and MCP edits and leave this workspace?')
+    return !organization.dirty || window.confirm('Discard unsaved request edits and leave this workspace?')
   }
   const activeCollection=data.collections.find(c=>c.id===draft.collectionId)
-  const activeIcon=workspace==='rest'?<Globe2 size={17}/>:<Braces size={17}/>
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-icon"><Zap size={21} strokeWidth={2.5} fill="currentColor"/></div><span>endpoint<span className="brand-period">.</span></span><span className="version">PREVIEW</span></div>
       {selection&&<AccountWorkspacePicker selection={selection} canLeave={canLeaveWorkspace}/>}
-      <div className="workspace-switch" aria-label="Workspace">
-        <button className={workspace==='rest'?'selected':''} onClick={()=>chooseWorkspace('rest')}><Globe2 size={16}/>REST</button>
-        <button className={workspace==='mcp'?'selected':''} onClick={()=>chooseWorkspace('mcp')}><Braces size={16}/>MCP</button>
-      </div>
       <div className="top-right">
-        {workspace==='rest'&&<div className="workspace-save-tools">
+        <div className="workspace-save-tools">
           <span title="Workspace saves are encrypted at rest; exports sanitize credentials." className={'save-state '+(organization.dirty?'dirty':organization.loaded?'saved':'')}><span className={'status-dot '+(organization.dirty?'amber':organization.loaded?'green':'muted')}/>{demoMode?'Demo only':organization.loading?'Loading…':organization.saving?'Saving…':organization.conflict?'Conflict':organization.dirty?'Unsaved':organization.loaded?'Saved':'Not loaded'}</span>
           <button className="small-button" title="Save workspace (encrypted local storage)" disabled={demoMode||!healthy||organization.loading||organization.saving||!organization.dirty||organization.conflict} onClick={()=>void organization.save()}><Save size={13}/> Save</button>
           <button className="small-button" title="Import or export workspace" disabled={demoMode||!organization.loaded||organization.loading} onClick={()=>setExchange(true)}>Import / export</button>
           <button className="small-button" title="Reload from server" disabled={demoMode||organization.loading||organization.saving} onClick={reloadWorkspace}>Reload</button>
-        </div>}
+        </div>
         <div className="status-pulse" title={health?.checkedAt??'Live API health'}><span className={'status-dot '+(healthy?'green':checking?'amber':'muted')}></span><span>{status}</span></div>
         <div className="separator"/>
         <DocumentationButton publicDemo={publicDemo} />
         <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" disabled={preferences.loading||preferences.saving} onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
         <button className="icon-button" title="Settings" aria-label="Settings" onClick={()=>setSettings(true)}><Settings2 size={17}/></button>
-        {publicDemo && <span className="demo-label" title="Public demo sends real REST requests to JSONPlaceholder; upstream writes are simulated. MCP connections are disabled on the public site.">PUBLIC DEMO</span>}
+        {publicDemo && <span className="demo-label" title="Public demo sends real REST requests to JSONPlaceholder; upstream writes are simulated.">PUBLIC DEMO</span>}
         {demoMode ? <>
           <span className="demo-label" title="Offline workspace preview; not authenticated">UI DEMO</span>
           {onExit && <button className="icon-button exit-button" aria-label="Exit preview" title="Exit preview" disabled={exitPending} onClick={()=>void onExit()}><LogOut size={17}/></button>}
         </> : <AccountMenu accountName={accountName ?? 'Local owner'} pending={exitPending}
-          onLogout={onExit ? ()=>{if(organization.dirty||mcpDirty)setOrganizationAction({type:'signout'});else void onExit()} : undefined} />}
+          onLogout={onExit ? ()=>{if(organization.dirty)setOrganizationAction({type:'signout'});else void onExit()} : undefined} />}
       </div>
     </header>
 
@@ -305,11 +295,11 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     {(organization.error||organizationError)&&<div className="workspace-state-banner" role="alert">{organization.error||organizationError}{organization.conflict&&<button className="small-button" onClick={reloadWorkspace}>Reload server version</button>}</div>}
     <div className="workbench">
       <nav className="rail" aria-label="Secondary navigation">
-        {(workspace==='rest'?[['collections',Layers3,'Collections'],['environments',ListTree,'Environments'],['history',History,'History']]:[['servers',Database,'Servers'],['history',History,'History']]).map(([id,Icon,label])=>{const I=Icon as typeof Layers3;return <button key={id as string} className={side===id?'active':''} title={label as string} aria-label={label as string} onClick={()=>{setSide(id as string);setSidebar(true)}}><I size={21} strokeWidth={1.7}/></button>})}
+        {[['collections',Layers3,'Collections'],['environments',ListTree,'Environments'],['history',History,'History']].map(([id,Icon,label])=>{const I=Icon as typeof Layers3;return <button key={id as string} className={side===id?'active':''} title={label as string} aria-label={label as string} onClick={()=>{setSide(id as string);setSidebar(true)}}><I size={21} strokeWidth={1.7}/></button>})}
         <div className="rail-bottom"><button title="About Endpoint" aria-label="About Endpoint" onClick={()=>setSettings(true)}><CircleHelp size={20}/></button><button title={sidebar?'Collapse sidebar':'Expand sidebar'} aria-label={sidebar?'Collapse sidebar':'Expand sidebar'} onClick={()=>setSidebar(!sidebar)}>{sidebar?<PanelLeftClose size={20}/>:<PanelLeftOpen size={20}/>}</button></div>
       </nav>
-      {workspace==='rest'&&sidebar&&<aside className="sidebar">
-        <div className="sidebar-title"><span>{side==='collections'?'COLLECTIONS':side==='environments'?'ENVIRONMENTS':side==='servers'?'MCP SERVERS':'HISTORY'}</span>{side==='collections'&&<button className="icon-button" title="New collection" aria-label="New collection" disabled={!organization.loaded||organization.loading} onClick={()=>setOrganizationAction({type:'collection'})}><Plus size={16}/></button>}</div>
+      {sidebar&&<aside className="sidebar">
+        <div className="sidebar-title"><span>{side==='collections'?'COLLECTIONS':side==='environments'?'ENVIRONMENTS':'HISTORY'}</span>{side==='collections'&&<button className="icon-button" title="New collection" aria-label="New collection" disabled={!organization.loaded||organization.loading} onClick={()=>setOrganizationAction({type:'collection'})}><Plus size={16}/></button>}</div>
         {side==='collections'&&(organization.loaded&&!organization.loading?<WorkspaceTree document={data} activeId={active} onOpen={openRequest} onNewCollection={()=>setOrganizationAction({type:'collection'})} onNewFolder={target=>setOrganizationAction({type:'folder',target})} onNewRequest={newRequest} onRename={item=>setOrganizationAction({type:'rename',item})} onDelete={item=>setOrganizationAction({type:'delete',item})} onMove={id=>setOrganizationAction({type:'move',id})} onDuplicate={duplicateRequest} onRunCollection={openCollectionRunner}/>:<div className="empty-sidebar"><Layers3 size={28}/><b>{organization.loading?'Loading workspace…':'Workspace unavailable'}</b><p>Use Reload to retrieve the saved workspace.</p></div>)}
         {side==='environments'&&<div className="side-content">
           {data.environments.map(environment=><button className={'environment-row '+(env===environment.id?'active':'')} key={environment.id} onClick={()=>setEnv(environment.id)}><span className={'status-dot '+(env===environment.id?'green':'violet')}/><div><b>{environment.name}</b><small>{environmentRows(environment.baseUrl,environment.variables).length} variables</small></div>{env===environment.id&&<Check size={15}/>}</button>)}
@@ -320,8 +310,8 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
         <div className="sidebar-foot"><div className="workspace-indicator"><span className="workspace-cube"><Layers3 size={15}/></span><div><b>My Workspace</b><small>{demoMode?"Demo • Unsaved":"Local • Single owner"}</small></div></div></div>
       </aside>}
 
-      {workspace==='rest'&&<main className="main-area">
-        <div className="breadcrumb"><span>{activeIcon}</span><span>{workspace==='rest'?'REST workspace':'MCP workspace'}</span><ChevronRight size={13}/><b>{activeCollection?.name??'My Workspace'}</b><span className="breadcrumb-right"><div className="env-selector"><button className="environment-button" onClick={()=>setEnvOpen(!envOpen)} aria-expanded={envOpen}><span className="status-dot green"/>{envName}<ChevronDown size={14}/></button>{envOpen&&<div className="dropdown" role="menu">{<button role="menuitem" onClick={()=>{setEnv("");setEnvOpen(false)}}>No environment{!env&&<Check size={14}/>}</button>}{data.environments.map(e=><button key={e.id} role="menuitem" onClick={()=>{setEnv(e.id);setEnvOpen(false)}}>{e.name}{e.id===env&&<Check size={14}/>}</button>)}</div>}</div></span></div>
+      <main className="main-area">
+        <div className="breadcrumb"><span><Globe2 size={17}/></span><span>API workspace</span><ChevronRight size={13}/><b>{activeCollection?.name??'My Workspace'}</b><span className="breadcrumb-right"><div className="env-selector"><button className="environment-button" onClick={()=>setEnvOpen(!envOpen)} aria-expanded={envOpen}><span className="status-dot green"/>{envName}<ChevronDown size={14}/></button>{envOpen&&<div className="dropdown" role="menu">{<button role="menuitem" onClick={()=>{setEnv("");setEnvOpen(false)}}>No environment{!env&&<Check size={14}/>}</button>}{data.environments.map(e=><button key={e.id} role="menuitem" onClick={()=>{setEnv(e.id);setEnvOpen(false)}}>{e.name}{e.id===env&&<Check size={14}/>}</button>)}</div>}</div></span></div>
         <>
           <div className="request-tabs">{tabs.map(id=>{const r=requests.find(item=>item.id===id);if(!r)return null;return <div key={id} className={'request-tab '+(id===active?'active':'')}><button className="tab-title" title={r.name+" · double-click to rename"} onClick={()=>openRequest(id)} onDoubleClick={()=>{openRequest(id);setRenaming(id)}}><span className={'method method-'+r.method}>{methodText(r.method)}</span><span>{r.name}</span></button><button className="tab-close" aria-label={'Close '+r.name} onClick={()=>closeTab(id)}><X size={13}/></button></div>})}<button className="add-tab" aria-label="New request tab" title="New request tab" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={17}/></button></div>
           {!draft.id||tabs.length===0||organization.loading?<div className="main-empty"><Globe2 size={36}/><h2>{organization.loading?"Loading workspace…":"No request open"}</h2><p>Open a request from your collection or create a draft.</p><button className="primary" disabled={!organization.loaded||organization.loading} onClick={()=>newRequest()}><Plus size={15}/>New request</button></div>:<>
@@ -329,7 +319,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
                 <select aria-label="HTTP method" value={draft.method} disabled={draft.language==='graphql'} className={'method-select method-'+draft.method} onChange={e=>updateDraft({method:e.target.value as Method})}>{methods.map(m=><option key={m}>{m}</option>)}</select>
                 <input aria-label="Request URL" maxLength={4096} placeholder="Enter an HTTP request URL" value={draft.url} onChange={e=>updateDraft({url:e.target.value})}/>
               <button className="send-button" disabled={(!canExecute||publicDemo&&draft.language==='graphql')&&!execution?.pending} title={publicDemo&&draft.language==='graphql'?'GraphQL execution requires self-hosting Endpoint':execution?.pending?'Cancel request':demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request (Ctrl/Cmd+Enter)'} onClick={()=>execution?.pending?controllers.current.get(draft.id)?.abort():void sendRequest()}>{execution?.pending?'Cancel':'Send'} {execution?.pending?<X size={16}/>:<ArrowRight size={16}/>}</button></div>
-              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title="Open runner (Ctrl/Cmd+Shift+Enter)" onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} disabled={preferences.loading||preferences.saving} onClick={()=>void preferences.save({...preferences.value,layout:layout==="side"?"stacked":"side"}).then(ok=>{if(!ok)setSettings(true)})}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?'REST execution ready':'Backend unavailable'}</span></div>
+              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title="Open runner (Ctrl/Cmd+Shift+Enter)" onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} disabled={preferences.loading||preferences.saving} onClick={()=>void preferences.save({...preferences.value,layout:layout==="side"?"stacked":"side"}).then(ok=>{if(!ok)setSettings(true)})}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?(draft.language==='graphql'?'GraphQL execution ready':'REST execution ready'):'Backend unavailable'}</span></div>
             </div>
             <div className={"editor-split "+(layout==="stacked"?"stacked":"")} style={layout==="stacked"?{gridTemplateRows:`minmax(130px,${split}fr) 7px minmax(130px,${100-split}fr)`}:{gridTemplateColumns:`minmax(280px,${split}fr) 7px minmax(300px,${100-split}fr)`}}>
               <section className="editor-pane request-pane">
@@ -363,10 +353,9 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
             </div>
           </>}
         </>
-      </main>}
-      <McpWorkspace demoMode={demoMode} publicDemo={publicDemo} visible={workspace==='mcp'} showSidebar={sidebar} showProtocol={side==='history'} networkReady={!demoMode&&healthy} theme={theme} onDirtyChange={setMcpDirty} onBusyChange={setMcpBusy}/>
+      </main>
     </div>
-    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v{version}</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>REST + MCP</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
+    <footer className="statusbar"><div><span className="footer-app"><Zap size={12}/> Endpoint v{version}</span><span className="footer-divider"/><span><Database size={13}/> PostgreSQL: {healthy?'connected':health?'unavailable':'not connected'}</span></div><div><span>REST + GraphQL</span><span className="footer-divider"/><span>{demoMode?"Preview · not authenticated":"Local developer workspace"}</span></div></footer>
     {organizationAction&&<OrganizationDialog action={organizationAction} document={data} onCancel={()=>setOrganizationAction(null)} onConfirm={confirmOrganization}/>}
     {exchange&&<ExchangeDialog document={data} demoMode={demoMode} onClose={()=>setExchange(false)} onImport={value=>organization.setDocument(value)}/>}
     {collectionRun&&<CollectionRunner name={collectionRun.name} items={collectionRun.items} workspaceId={workspaceId} enabled={canExecute} onClose={()=>setCollectionRun(null)} onResult={onCollectionResult}/>}

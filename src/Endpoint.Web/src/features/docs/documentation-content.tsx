@@ -34,7 +34,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <h3>Send your first request</h3>
         <ol>
           <li>Sign in or create an account if registration is available.</li>
-          <li>Choose <strong>REST</strong>. Select <strong>New collection</strong> in Collections if needed, then create a <strong>New request</strong>.</li>
+          <li>Select <strong>New collection</strong> in Collections if needed, then create a <strong>New request</strong>.</li>
           <li>Choose the HTTP method and enter the actual API URL you want to call. New request drafts are intentionally empty.</li>
         </ol>
         <p>Click <strong>Send</strong>. The Response panel shows the actual HTTP status, elapsed time, and response data. Click <strong>Save</strong> to keep your workspace.</p>
@@ -42,19 +42,19 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
       <div className="docs-card">
         <h3>Manage multiple workspaces</h3>
         <p>Use the workspace selector in the header to separate projects, clients or experiments. Create a new workspace with the plus button, rename the selected workspace with the pencil, and delete it with the trash icon. Every new account and workspace starts empty, without preloaded examples. Existing saved data remains unchanged.</p>
-        <p>Save changes before switching. Each workspace has its own saved requests, environments, history and MCP configuration; switching never copies records. Deleting a workspace permanently removes its records. At least one workspace must remain.</p>
+        <p>Save changes before switching. Each workspace has its own saved requests, environments, and history; switching never copies records. Deleting a workspace permanently removes its records. At least one workspace must remain.</p>
       </div>
       <div className="docs-card">
         <h3>Protect your account with two-factor authentication</h3>
         <p>Open your avatar menu and select <strong>Two-factor authentication</strong>. Confirm your password, enter the setup key in your preferred authenticator app (time-based, six digits and 30 seconds), then confirm with a current code. Save your ten single-use recovery codes somewhere secure before closing the dialog.</p>
         <p>When signing in, enter your password and a fresh authenticator or recovery code. Disabling protection requires both your password and a valid factor. Changing protection signs out other sessions. No paid authentication provider is required.</p>
       </div>
-      <h3>REST and MCP in every workspace</h3>
+      <h3>REST and GraphQL in every workspace</h3>
       <div className="docs-card-grid">
         <div className="docs-card"><Globe2 size={20} /><h4>REST</h4><p>Build, save, run and inspect HTTP requests.</p></div>
-        <div className="docs-card"><Braces size={20} /><h4>MCP</h4><p>Manage Streamable HTTP server configurations and, when self-hosted, explore tools, resources and prompts.</p></div>
+        <div className="docs-card"><Braces size={20} /><h4>GraphQL</h4><p>Compose queries and mutations, use JSON variables, and inspect schemas on a self-hosted instance.</p></div>
       </div>
-      {publicDemo && <Note><strong>Public demo:</strong> Real REST execution is limited to supported HTTPS destinations and routes on <ExternalLink href={jsonPlaceholder}>JSONPlaceholder</ExternalLink>. Its POST, PUT, PATCH and DELETE operations do not persist changes upstream. MCP configuration can be explored, but outbound MCP operations are unavailable. Self-host Endpoint to use authorized APIs and MCP servers. Never enter confidential data in a public demo.</Note>}
+      {publicDemo && <Note><strong>Public demo:</strong> Real REST execution is limited to supported HTTPS destinations and routes on <ExternalLink href={jsonPlaceholder}>JSONPlaceholder</ExternalLink>. Its POST, PUT, PATCH and DELETE operations do not persist changes upstream. Live GraphQL execution requires self-hosting. Self-host Endpoint to use authorized APIs. Never enter confidential data in a public demo.</Note>}
     </>
   },
   {
@@ -74,7 +74,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
     </>
   },
   {
-    id: 'rest', title: 'REST requests', label: '02 / HTTP WORKSPACE', icon: Globe2,
+    id: 'rest', title: 'REST & GraphQL requests', label: '02 / HTTP WORKSPACE', icon: Globe2,
     description: 'Configure requests, send them to authorized APIs, and inspect the actual response.',
     content: <>
       <h3>Request configuration</h3>
@@ -82,7 +82,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <dt>Method and URL</dt><dd>Select GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS, then enter an absolute HTTP(S) URL or a URL containing variables.</dd>
         <dt>Params</dt><dd>Click Add to create key/value pairs or use Bulk edit to paste several lines. Selected checkboxes enable parameters that are appended to the resolved URL.</dd>
         <dt>Headers</dt><dd>Enter enabled header names and values. Set Content-Type to application/json for JSON payloads.</dd>
-        <dt>Body</dt><dd>Choose JSON, Text, XML or HTML syntax. The editor highlights and formats supported content. GET and HEAD requests omit their body.</dd>
+        <dt>Body</dt><dd>Choose JSON, Text, XML, HTML or GraphQL syntax. The editor highlights and formats supported content. GET and HEAD requests omit their body.</dd>
         <dt>Auth</dt><dd>On a trusted self-hosted installation, choose Bearer, Basic or API key authentication. Reference environment variables for credentials. Auth settings are encrypted when saved and omitted from exports; public demo authentication is disabled.</dd>
         <dt>Tests</dt><dd>Configure status, elapsed time, header, body and JSON value assertions; read results from the response Tests tab. Run ordered requests and their tests from a collection’s menu.</dd>
         <dt>Docs and Code</dt><dd>Store request notes and generate cURL, JavaScript, C# or Python code. Snippets use placeholders until you opt in to actual values; review before sharing.</dd>
@@ -110,7 +110,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
           <li>In <strong>Variables</strong>, click <strong>Add</strong> and enter a name and value. Define <code>baseUrl</code> like any other variable.</li>
         </ol>
         <p>Use your configured variable names in double braces to compose the actual request URL. No environment values are added automatically.</p>
-        <p>Choose the environment from the selector at the top of REST workspace. The resolved URL below the request address lets you check the destination before sending. Click <strong>Save</strong>.</p>
+        <p>Choose the environment from the selector at the top of the API workspace. The resolved URL below the request address lets you check the destination before sending. Click <strong>Save</strong>.</p>
       </div>
       <h3>Where variables work</h3>
       <p>Use <code>{'{{variableName}}'}</code> in URLs, query parameters, enabled headers and bodies. Missing or unresolved variables are flagged before execution. Use absolute URLs if you do not need an environment.</p>
@@ -152,19 +152,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
     </>
   },
   {
-    id: 'mcp', title: 'MCP servers', label: '07 / STREAMABLE HTTP', icon: Braces,
-    description: 'Connect to authorized Model Context Protocol servers from your private self-hosted workspace.',
-    content: <>
-      {publicDemo && <Note>Public demo users can review and save non-sensitive server configurations, but cannot connect to external MCP servers or execute MCP calls.</Note>}
-      <h3>Configure a real server</h3>
-      <ol><li>Start an MCP server you own or are authorized to use that supports Streamable HTTP.</li><li>Select <strong>MCP</strong> and <strong>New server</strong>.</li><li>Enter a name and the server's actual HTTP(S) endpoint. Add needed headers only on a trusted private installation.</li><li>Allowlist the exact destination hostname and port on your self-hosted instance if the service is private, then restart Endpoint.</li><li>Choose <strong>Save servers</strong> and <strong>Connect</strong>.</li></ol>
-      <h3>Inspect and interact</h3><p>Discovery shows the negotiated capabilities, tools and JSON input schemas, resources and prompts. Tool calls require explicit confirmation; resource reads and prompt retrieval are separate actions. Returned data is untrusted and never executed or submitted to an AI model.</p>
-      <h3>Supported transport and limits</h3><p>Streamable HTTP, including server-sent event responses, is supported. stdio, legacy standalone SSE and OAuth discovery are not enabled. Up to three connections are allowed; inactive connections expire after 15 minutes. Disconnect when finished.</p>
-      <p>See the <ExternalLink href={repository + '#mcp-workspace'}>MCP configuration guide</ExternalLink> for more details.</p>
-    </>
-  },
-  {
-    id: 'self-host', title: 'Self-host with Docker', label: '08 / INSTALLATION', icon: Server,
+    id: 'self-host', title: 'Self-host with Docker', label: '07 / INSTALLATION', icon: Server,
     description: 'Run Endpoint and PostgreSQL on your own trusted computer without building the source.',
     content: <>
       <h3>Install from a release</h3>
@@ -172,7 +160,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
       <CodeBlock>{'tar -xzf endpoint-vX.Y.Z-compose.tar.gz\ncp .env.example .env\n# Edit .env and set a strong POSTGRES_PASSWORD\ndocker compose pull\ndocker compose up -d'}</CodeBlock>
       <p>Open <code>http://localhost:8080</code> and create your owner account immediately. There is no default password. PostgreSQL remains private inside the Compose stack and migrations run automatically.</p>
       <h3>Private services and LAN access</h3>
-      <p>Set <code>ENDPOINT_ALLOWED_HOSTS</code> in your <code>.env</code> to include actual trusted LAN host names or IP addresses without ports. To permit outbound REST or MCP calls to a private service you own, add its exact <code>host:port</code> to <code>ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS</code> and restart Compose. Container localhost refers to the container itself.</p>
+      <p>Set <code>ENDPOINT_ALLOWED_HOSTS</code> in your <code>.env</code> to include actual trusted LAN host names or IP addresses without ports. To permit outbound HTTP calls to a private service you own, add its exact <code>host:port</code> to <code>ENDPOINT_ALLOWED_PRIVATE_DESTINATIONS</code> and restart Compose. Container localhost refers to the container itself.</p>
       <Note>Self-hosted Endpoint is designed for a private, trusted network. Do not forward its port to the public internet. Plain HTTP does not encrypt traffic. Keep both the database and encryption key volumes backed up together. Do not run docker compose down -v unless you intend to erase all saved data.</Note>
       <h3>Upgrade and develop</h3><p>Review the release notes, back up both volumes, replace the Compose file with the new release, set the versioned <code>ENDPOINT_IMAGE</code> in your existing .env, then pull and start again. See the repository for full instructions and the release process.</p>
       <div className="docs-link-list">

@@ -23,7 +23,6 @@ const empty={collections:[],folders:[],requests:[],environments:[],selectedEnvir
 assert.deepEqual(initial.workspace,empty)
 const extra=await api('workspaces','POST',{name:'Empty project'})
 assert.deepEqual((await api('workspace','GET',undefined,200,extra.id)).workspace,empty)
-assert.deepEqual((await api('mcp/servers','GET',undefined,200,extra.id)).servers,[])
 await api('workspaces/'+extra.id,'DELETE')
 
 // Regression: user-saved documents, including old sample-shaped data, must
@@ -67,19 +66,7 @@ for(const [method,url,headers] of [
 ]) await api('rest/execute','POST',{method,url,headers,timeoutSeconds:15},400)
 await api('rest/runs','POST',{request:{method:'GET',url:'https://example.com',headers:[],timeoutSeconds:15},count:1,intervalSeconds:1},400)
 
-// Public MCP starts empty, accepts private config saves, but does not make network calls.
-const config=await api('mcp/servers')
-assert.deepEqual(config.servers,[])
-const custom={id:'custom-server',name:'My config',url:'https://example.invalid/mcp',headers:[]}
-const saved=await api('mcp/servers','PUT',{revision:config.revision,servers:[
-  {id:'local-mcp-demo',name:'Public MCP Demo (simulated)',url:'https://api.example.test/mcp',headers:[]},custom
-]})
-assert.equal(saved.servers.length,2)
-assert.deepEqual(saved.servers[1],custom)
-assert.deepEqual((await api('mcp/servers')).servers,saved.servers)
-const denied=await api('mcp/connect','POST',{serverId:custom.id},403)
-assert.match(denied.error,/disabled/)
-await api('mcp/connections/not-real/tools/call','POST',{name:'test',arguments:{},confirmed:true},403)
-await api('mcp/connections/not-real/resources/read','POST',{uri:'https://example.invalid'},403)
-await api('mcp/connections/not-real/prompts/get','POST',{name:'test',arguments:{}},403)
-console.log('PASS: blank public signup and new workspace, existing environment/request/MCP preservation, blocked external REST/runner and disabled MCP')
+// Removed protocol routes must not be exposed in public demo mode.
+await api('mcp/servers','GET',undefined,404)
+await api('mcp/connect','POST',{serverId:'removed'},404)
+console.log('PASS: blank public signup and new workspace, saved environment/request preservation, blocked external REST/runner, removed routes return 404')
