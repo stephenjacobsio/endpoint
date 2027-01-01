@@ -34,8 +34,8 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <h3>Send your first request</h3>
         <ol>
           <li>Sign in or create an account if registration is available.</li>
-          <li>Select <strong>New collection</strong> in Collections if needed, then create a <strong>New request</strong>.</li>
-          <li>Choose the HTTP method and enter the actual API URL you want to call. New request drafts are intentionally empty.</li>
+          <li>Select <strong>New collection</strong> in Collections if needed, then choose <strong>REST request</strong> or <strong>GraphQL request</strong>.</li>
+          <li>Choose the HTTP method for REST, or write a query for GraphQL, and enter the actual API URL you want to call. New request drafts are intentionally empty.</li>
         </ol>
         <p>Click <strong>Send</strong>. The Response panel shows the actual HTTP status, elapsed time, and response data. Click <strong>Save</strong> to keep your workspace.</p>
       </div>
@@ -82,7 +82,7 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
         <dt>Method and URL</dt><dd>Select GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS, then enter an absolute HTTP(S) URL or a URL containing variables.</dd>
         <dt>Params</dt><dd>Click Add to create key/value pairs or use Bulk edit to paste several lines. Selected checkboxes enable parameters that are appended to the resolved URL.</dd>
         <dt>Headers</dt><dd>Enter enabled header names and values. Set Content-Type to application/json for JSON payloads.</dd>
-        <dt>Body</dt><dd>Choose JSON, Text, XML, HTML or GraphQL syntax. The editor highlights and formats supported content. GET and HEAD requests omit their body.</dd>
+        <dt>Body</dt><dd>Choose JSON, Text, XML or HTML syntax for REST. GraphQL is a separate request protocol. The editor highlights and formats supported content. GET and HEAD requests omit their body.</dd>
         <dt>Auth</dt><dd>On a trusted self-hosted installation, choose Bearer, Basic or API key authentication. Reference environment variables for credentials. Auth settings are encrypted when saved and omitted from exports; public demo authentication is disabled.</dd>
         <dt>Tests</dt><dd>Configure status, elapsed time, header, body and JSON value assertions; read results from the response Tests tab. Run ordered requests and their tests from a collection’s menu.</dd>
         <dt>Docs and Code</dt><dd>Store request notes and generate cURL, JavaScript, C# or Python code. Snippets use placeholders until you opt in to actual values; review before sharing.</dd>
@@ -91,10 +91,10 @@ export function getDocumentationSections(publicDemo: boolean): DocumentationSect
       <h3>Send a request with a body</h3>
       <p>Select the method and body format required by the target API. Enter the actual payload defined by the service, and review the content type and optional auth before sending. Endpoint never preloads a sample request or fabricates a response.</p>
       <h3>GraphQL queries and mutations</h3>
-      <p>Choose GraphQL in the Body syntax selector. Enter your actual GraphQL endpoint URL, then write a query or mutation, JSON variables (optional, must be an object), and operation name if needed. Endpoint uses HTTP POST and the JSON GraphQL envelope. Configure authorization in request headers or the Auth tab and save the request in your collection.</p>
+      <p>Choose GraphQL request when creating a request, or select GraphQL in the request header protocol switch; the operation editor opens automatically. Enter your actual GraphQL endpoint URL, then write a query or mutation, JSON variables (optional, must be an object), and operation name if needed. Endpoint uses HTTP POST and the JSON GraphQL envelope. Configure authorization in request headers or the Auth tab and save the request in your collection.</p>
       <p>Inspect schema sends an explicit introspection query, without replacing the draft or running its assertions. Its results appear in the normal response viewer. Some servers disable introspection, which is reported as their actual response. A GraphQL response can contain errors alongside data even with HTTP 200. Subscriptions and automatic schema completion are not supported. Public demo supports single, bounded read-only queries and the Inspect schema button against Countries GraphQL; self-host for mutations, runner and other authorized GraphQL destinations. GraphQL bodies are omitted from exports to avoid leaking inline secrets.</p>
       <h3>Read your response</h3>
-      <p><strong>Pretty</strong> displays formatted data; <strong>Raw</strong> shows the response text; <strong>Preview</strong> presents supported data without executing HTML or scripts; <strong>Headers</strong> lists response headers. Status, timing, size and errors help diagnose the request. Copy or download the bounded response text. Use the layout button to stack the request and response panels or place them side by side. Cancel stops local waiting; it does not undo an operation on the server.</p>
+      <p><strong>Pretty</strong> displays formatted data; <strong>Raw</strong> shows the response text; <strong>Preview</strong> presents supported data without executing HTML or scripts; <strong>Headers</strong> lists response headers. Status, timing, size and errors help diagnose the request. Copy or download the bounded response text. Use the layout button to stack the request and response panels or place them side by side on larger screens. Mobile uses stacked panels and a View response button. Cancel stops local waiting; it does not undo an operation on the server.</p>
       <div className="docs-shortcut"><span>Send request</span><kbd>Ctrl / Cmd + Enter</kbd></div>
       <div className="docs-shortcut"><span>Save workspace</span><kbd>Ctrl / Cmd + S</kbd></div>
     </>
