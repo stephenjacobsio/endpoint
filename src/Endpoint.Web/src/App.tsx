@@ -143,8 +143,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     if(requestDraft.language==='graphql'){
       const request:RestRequest={method:'POST',url,headers:auth.headers,body:null,timeoutSeconds:requestDraft.timeoutSeconds}
       if(preview)return request
-      if(publicDemo)throw new Error('GraphQL execution requires self-hosting Endpoint.')
-      return graphQlRequest(request,graphQlPayload(readGraphQlDraft(requestDraft.body),resolve,introspection))
+      return graphQlRequest(request,graphQlPayload(readGraphQlDraft(requestDraft.body),resolve,introspection,publicDemo))
     }
     const body=['GET','HEAD'].includes(requestDraft.method)?null:requestDraft.body?resolve(requestDraft.body):null
     const contentTypes={json:'application/json',plaintext:'text/plain',xml:'application/xml',html:'text/html'}
@@ -172,7 +171,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     if(!collection)return
     const items=data.requests.filter(r=>r.collectionId===collectionId).map(r=>{
       const info={id:r.id,name:r.name,method:r.method,assertions:r.assertions??[]}
-      try{return {...info,request:buildRestRequest(false,r)}}
+      try{if(publicDemo&&r.language==='graphql')throw new Error('Public GraphQL demo permits single requests only.');return {...info,request:buildRestRequest(false,r)}}
       catch(cause){return {...info,error:cause instanceof Error?cause.message:'Invalid request.'}}
     })
     setCollectionRun({name:collection.name,items})
@@ -182,6 +181,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
     setHistoryRefresh(n=>n+1)
   }
   function openRequestRunner(){
+    if(publicDemo&&draft.language==='graphql')return
     try {setRunner({draftId:draft.id,request:buildRestRequest(),displayUrl:buildRestRequest(true).url,assertions:draft.assertions??[]})}
     catch(cause){setExecutions(old=>({...old,[draft.id]:{error:cause instanceof Error?cause.message:'Invalid request.'}}))}
   }
@@ -281,7 +281,7 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
         <DocumentationButton publicDemo={publicDemo} />
         <button className="icon-button" title="Toggle theme" aria-label="Toggle theme" disabled={preferences.loading||preferences.saving} onClick={toggleTheme}>{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button>
         <button className="icon-button" title="Settings" aria-label="Settings" onClick={()=>setSettings(true)}><Settings2 size={17}/></button>
-        {publicDemo && <span className="demo-label" title="Public demo sends real REST requests to JSONPlaceholder; upstream writes are simulated.">PUBLIC DEMO</span>}
+        {publicDemo && <span className="demo-label" title="Public demo sends real REST requests to JSONPlaceholder and read-only GraphQL queries to Countries GraphQL.">PUBLIC DEMO</span>}
         {demoMode ? <>
           <span className="demo-label" title="Offline workspace preview; not authenticated">UI DEMO</span>
           {onExit && <button className="icon-button exit-button" aria-label="Exit preview" title="Exit preview" disabled={exitPending} onClick={()=>void onExit()}><LogOut size={17}/></button>}
@@ -318,8 +318,8 @@ function WorkspaceApp({ selection, accountName, demoMode = false, publicDemo = f
             <div className="request-header"><div className="request-eyebrow"><RequestName key={draft.id} name={draft.name} editing={renaming===draft.id} onEdit={()=>setRenaming(draft.id)} onSave={name=>{updateDraft({name});setRenaming(null)}} onCancel={()=>setRenaming(null)}/><span className="draft-badge">{demoMode?"DEMO DRAFT":organization.dirty?"UNSAVED":"SAVED"}</span></div><div className="address-row">
                 <select aria-label="HTTP method" value={draft.method} disabled={draft.language==='graphql'} className={'method-select method-'+draft.method} onChange={e=>updateDraft({method:e.target.value as Method})}>{methods.map(m=><option key={m}>{m}</option>)}</select>
                 <input aria-label="Request URL" maxLength={4096} placeholder="Enter an HTTP request URL" value={draft.url} onChange={e=>updateDraft({url:e.target.value})}/>
-              <button className="send-button" disabled={(!canExecute||publicDemo&&draft.language==='graphql')&&!execution?.pending} title={publicDemo&&draft.language==='graphql'?'GraphQL execution requires self-hosting Endpoint':execution?.pending?'Cancel request':demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request (Ctrl/Cmd+Enter)'} onClick={()=>execution?.pending?controllers.current.get(draft.id)?.abort():void sendRequest()}>{execution?.pending?'Cancel':'Send'} {execution?.pending?<X size={16}/>:<ArrowRight size={16}/>}</button></div>
-              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title="Open runner (Ctrl/Cmd+Shift+Enter)" onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} disabled={preferences.loading||preferences.saving} onClick={()=>void preferences.save({...preferences.value,layout:layout==="side"?"stacked":"side"}).then(ok=>{if(!ok)setSettings(true)})}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?(draft.language==='graphql'?'GraphQL execution ready':'REST execution ready'):'Backend unavailable'}</span></div>
+              <button className="send-button" disabled={!canExecute&&!execution?.pending} title={execution?.pending?'Cancel request':demoMode?'Sign in to execute HTTP requests':!canExecute?'Backend unavailable':'Execute HTTP request (Ctrl/Cmd+Enter)'} onClick={()=>execution?.pending?controllers.current.get(draft.id)?.abort():void sendRequest()}>{execution?.pending?'Cancel':'Send'} {execution?.pending?<X size={16}/>:<ArrowRight size={16}/>}</button></div>
+              <div className="resolved-url"><Globe2 size={13}/><span title={requestDiagnostic||resolvedUrl} className={requestDiagnostic?'url-diagnostic':''}>{requestDiagnostic||resolvedUrl||'Enter a request URL'}</span><button className="small-button runner-open" title={publicDemo&&draft.language==='graphql'?'Public GraphQL demo permits single requests only':'Open runner (Ctrl/Cmd+Shift+Enter)'} onClick={openRequestRunner} disabled={execution?.pending||!organization.loaded||organization.loading||(publicDemo&&draft.language==='graphql')}><Play size={12}/> Runner</button><button className="icon-button layout-toggle" title={layout==="side"?"Stack request and response":"Place request and response side by side"} aria-label={layout==="side"?"Stack request and response":"Place request and response side by side"} disabled={preferences.loading||preferences.saving} onClick={()=>void preferences.save({...preferences.value,layout:layout==="side"?"stacked":"side"}).then(ok=>{if(!ok)setSettings(true)})}>{layout==="side"?<PanelsTopLeft size={16}/>:<Columns2 size={16}/>}</button><span className="milestone">{demoMode?'UI demo · execution disabled':canExecute?(draft.language==='graphql'?'GraphQL execution ready':'REST execution ready'):'Backend unavailable'}</span></div>
             </div>
             <div className={"editor-split "+(layout==="stacked"?"stacked":"")} style={layout==="stacked"?{gridTemplateRows:`minmax(130px,${split}fr) 7px minmax(130px,${100-split}fr)`}:{gridTemplateColumns:`minmax(280px,${split}fr) 7px minmax(300px,${100-split}fr)`}}>
               <section className="editor-pane request-pane">
