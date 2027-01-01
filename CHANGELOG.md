@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix mobile workbench overflow and make REST and GraphQL explicit request choices, with a visible protocol switch and stacked mobile editor.
+
 - Enable real read-only Countries GraphQL requests and schema inspection in the public demo, with strict destination and traffic limits.
 - Focus Endpoint on REST and GraphQL. Remove the MCP workspace, API routes and SDK dependency while preserving old encrypted records and migration compatibility.
 
