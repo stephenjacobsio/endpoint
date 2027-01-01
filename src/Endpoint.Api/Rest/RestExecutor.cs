@@ -8,6 +8,7 @@ namespace Endpoint.Api.Rest;
 public interface IRestExecutor
 {
     Uri Validate(RestRequest? request);
+    Uri ValidateForRun(RestRequest? request) => Validate(request);
     Task<RestResponse> ExecuteAsync(RestRequest request, CancellationToken cancellationToken);
 }
 

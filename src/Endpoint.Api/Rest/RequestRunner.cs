@@ -13,7 +13,7 @@ public sealed class RequestRunner(IRestExecutor executor, IHostApplicationLifeti
 
     public RunStatus Start(WorkspaceScope workspace, RunRequest request)
     {
-        executor.Validate(request.Request);
+        executor.ValidateForRun(request.Request);
         if (request.Count is < 1 or > 50)
             throw new RestValidationException("Request count must be from 1 to 50.");
         if (request.IntervalSeconds is < 1 or > 60)
